@@ -1,6 +1,8 @@
 package com.swayconnect.protocol
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -92,5 +94,49 @@ open class AbsentOrNotNullSerializer<T : Any>(inner: KSerializer<T>, private val
         val fields = element as? JsonObject ?: throw SerializationException("expected an object")
         members.forEach { name -> wireRequire(fields[name] !is JsonNull) { "member \"$name\" must not be null" } }
         return element
+    }
+}
+
+/**
+ * An optional member of type `T or null` (docs/PROTOCOL.md 2.2).
+ * [Absent] is a missing member. [Null] is JSON `null`. [Value] is `T`.
+ * Re-encoding writes [Null] and [Value], and leaves [Absent] out, so the two stay different.
+ */
+@Serializable(with = OrNullSerializer::class)
+sealed interface OrNull<out T> {
+    data object Absent : OrNull<Nothing>
+
+    data object Null : OrNull<Nothing>
+
+    data class Value<T>(val present: T) : OrNull<T>
+
+    /** [Value.present], or null when the member is missing or JSON `null`. */
+    fun orNull(): T? =
+        when (this) {
+            Absent, Null -> null
+            is Value -> present
+        }
+}
+
+/** A present member only. A missing member stays the default [OrNull.Absent] and is never passed here. */
+@OptIn(ExperimentalSerializationApi::class)
+internal class OrNullSerializer<T>(private val valueSerializer: KSerializer<T>) : KSerializer<OrNull<T>> {
+    override val descriptor: SerialDescriptor = valueSerializer.descriptor
+
+    override fun serialize(encoder: Encoder, value: OrNull<T>) {
+        when (value) {
+            OrNull.Absent -> throw SerializationException("an absent member is left out, not encoded")
+            OrNull.Null -> encoder.encodeNull()
+            is OrNull.Value -> encoder.encodeSerializableValue(valueSerializer, value.present)
+        }
+    }
+
+    override fun deserialize(decoder: Decoder): OrNull<T> {
+        val json = decoder as? JsonDecoder ?: throw SerializationException("this type is read from JSON only")
+        if (!json.decodeNotNullMark()) {
+            json.decodeNull()
+            return OrNull.Null
+        }
+        return OrNull.Value(json.decodeSerializableValue(valueSerializer))
     }
 }

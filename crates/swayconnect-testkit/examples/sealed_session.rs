@@ -1,4 +1,4 @@
-//! A sealed session for a manual walk (`docs/M2C_PLAN.md` 3): the same `RealSession`, guard
+//! A sealed session for a manual walk: the same `RealSession`, guard
 //! and teardown as `just real`. Prints the session's environment as `export` lines, then
 //! runs until stdin ends (Ctrl+D, or the writer of a pipe going away) and tears the
 //! session down.

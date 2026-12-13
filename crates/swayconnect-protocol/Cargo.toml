@@ -1,10 +1,15 @@
 [package]
 name = "swayconnect-protocol"
 description = "swayconnect wire protocol: messages, frames, proofs, pairing URI"
+readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 base64.workspace = true

@@ -44,7 +44,7 @@ enum Disconnect {
 
 /// A JSON error can quote the reply, and the reply holds window titles: only its place is
 /// kept. Other errors can carry sway's own text, which is escaped.
-fn loggable(error: &swayconnect_sway::Error) -> String {
+pub(crate) fn loggable(error: &swayconnect_sway::Error) -> String {
     match error {
         swayconnect_sway::Error::Json(json) => format!(
             "sway reply is not the expected JSON ({:?} error at line {}, column {})",

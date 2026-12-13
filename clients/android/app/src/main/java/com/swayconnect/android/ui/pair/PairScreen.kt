@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.swayconnect.android.R
-import com.swayconnect.android.ui.MainViewModel
+import com.swayconnect.android.ui.shell.ShellNavigator
 import com.swayconnect.android.ui.state.PairPhase
 import com.swayconnect.android.ui.state.UiState
 
@@ -33,12 +33,12 @@ import com.swayconnect.android.ui.state.UiState
  * A link only fills the form; the Pair button starts the connection.
  */
 @Composable
-fun PairScreen(state: UiState, viewModel: MainViewModel) {
+internal fun PairScreen(state: UiState, pairing: PairingCoordinator, shell: ShellNavigator) {
     SecureWindow()
     val form = state.pair
     val target = form.target
     val server = state.server
-    PairBackHandler(state, viewModel)
+    PairBackHandler(state, pairing, shell)
     // safeDrawing covers the system bars, a display cutout and the keyboard.
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
         Column(
@@ -60,8 +60,8 @@ fun PairScreen(state: UiState, viewModel: MainViewModel) {
                         WelcomeCard(
                             error = form.error,
                             serverName = server?.name,
-                            onLink = viewModel::onLinkEdited,
-                            onBack = viewModel::showDesktop,
+                            onLink = pairing::onLinkEdited,
+                            onBack = shell::showDesktop,
                         )
                     } else {
                         TargetCard(
@@ -69,25 +69,25 @@ fun PairScreen(state: UiState, viewModel: MainViewModel) {
                             deviceName = form.deviceName,
                             replaces = server?.name,
                             error = form.error,
-                            onDeviceName = viewModel::onDeviceNameEdited,
-                            onPair = viewModel::requestPairing,
-                            onOtherLink = { viewModel.onLinkEdited("") },
+                            onDeviceName = pairing::onDeviceNameEdited,
+                            onPair = pairing::requestPairing,
+                            onOtherLink = { pairing.onLinkEdited("") },
                         )
                     }
                 PairPhase.Connecting,
-                PairPhase.AwaitingConfirmation -> ConfirmCodeCard(form.confirmCode, onCancel = viewModel::cancelPairing)
+                PairPhase.AwaitingConfirmation -> ConfirmCodeCard(form.confirmCode, onCancel = pairing::cancelPairing)
                 PairPhase.Confirmed ->
                     CapabilitiesCard(
                         serverName = server?.name,
                         granted = state.granted,
                         problem = state.connectionProblem,
-                        onDone = viewModel::finishPairing,
+                        onDone = pairing::finishPairing,
                     )
             }
         }
     }
     if (form.confirmingReplace && server != null) {
-        ReplaceDialog(server.name, onConfirm = viewModel::confirmReplace, onDismiss = viewModel::dismissReplace)
+        ReplaceDialog(server.name, onConfirm = pairing::confirmReplace, onDismiss = pairing::dismissReplace)
     }
 }
 
@@ -97,12 +97,12 @@ fun PairScreen(state: UiState, viewModel: MainViewModel) {
  * the attempt outlives the activity and Cancel is on screen.
  */
 @Composable
-private fun PairBackHandler(state: UiState, viewModel: MainViewModel) {
+private fun PairBackHandler(state: UiState, pairing: PairingCoordinator, shell: ShellNavigator) {
     val form = state.pair
     val editing = form.phase == PairPhase.Editing
-    BackHandler(enabled = editing && form.target != null) { viewModel.onLinkEdited("") }
-    BackHandler(enabled = editing && form.target == null && state.server != null) { viewModel.showDesktop() }
-    BackHandler(enabled = form.phase == PairPhase.Confirmed) { viewModel.finishPairing() }
+    BackHandler(enabled = editing && form.target != null) { pairing.onLinkEdited("") }
+    BackHandler(enabled = editing && form.target == null && state.server != null) { shell.showDesktop() }
+    BackHandler(enabled = form.phase == PairPhase.Confirmed) { pairing.finishPairing() }
 }
 
 /**

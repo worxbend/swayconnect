@@ -14,11 +14,11 @@ use swayconnect_protocol::limits::{
     FIRST_FRAME_DEADLINE_MS, IDLE_TIMEOUT_MS, MAX_FRAME_C2S_BYTES, MAX_FRAME_S2C_BYTES,
     PROTOCOL_VERSION,
 };
-use swayconnect_protocol::ops::{EVENT_PAIRING_CONFIRMED, encode_subscribe_result};
+use swayconnect_protocol::ops::EVENT_PAIRING_CONFIRMED;
 use swayconnect_protocol::proof::random_bytes;
 use swayconnect_protocol::{
     Bye, ByeCode, DecodeError, DeviceId, Evt, Hello, IconGetResult, IconHash, JsonObject, Limits,
-    Message, ProtocolRange, Reject, RejectCode, Req, Res, Scope, ServerInfo, Welcome,
+    Message, ProtocolRange, Reject, RejectCode, Scope, ServerInfo, Welcome,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{oneshot, watch};
@@ -29,9 +29,9 @@ use self::wire::{FirstFrameError, Unwritable, Wire};
 use crate::audit::AuditLog;
 use crate::daemon::services::Services;
 use crate::devices;
-use crate::dispatch::{self, Caller, Decision, Features, Topic};
+use crate::dispatch::{self, Features, Topic};
 use crate::icons::IconService;
-use crate::input::InputConnection;
+use crate::input::{Grants, InputConnection};
 use crate::keep_awake::KeepAwake;
 use crate::notify;
 use crate::security::{Admitted, ConnectionPermit, Handshake, Security};
@@ -109,6 +109,7 @@ where
     } = admitted;
     // `None` for a pending pairing: its scopes stay empty whatever the owner grants.
     let scope_watch = shared.security.scope_watch(&device_id);
+    let grants = Grants::new(revoked.clone(), scope_watch.clone());
     let feeds = Feeds::new(Sources {
         desktop: shared.desktop.clone(),
         sway: Arc::clone(&shared.sway),
@@ -125,7 +126,7 @@ where
         shutdown: shared.shutdown,
         icons: shared.icons,
         controls: shared.controls,
-        input: shared.services.input.connection(device_id.clone()),
+        input: shared.services.input.connection(device_id.clone(), grants),
         services: shared.services,
         device_id,
         scopes,
@@ -397,42 +398,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
                 return flow;
             }
         }
-    }
-
-    async fn answer(&mut self, request: &Req) -> Flow {
-        let caller = Caller {
-            security: &self.security,
-            device: &self.device_id,
-            scopes: &self.scopes,
-            is_read_only: self.read_only.load(Ordering::Relaxed),
-            features: self.controls.features(),
-        };
-        let response = match dispatch::decide(&caller, request) {
-            Decision::Revoked => return Flow::Bye(ByeCode::Revoked),
-            Decision::Refuse(error) => Res::failure(request.id, error),
-            Decision::Pong => Res::success(request.id, JsonObject::new()),
-            Decision::Subscribe(topics) => {
-                let states = self.subscribe(&topics);
-                Res::success(request.id, encode_subscribe_result(&states))
-            }
-            Decision::Icons(hashes) => Res::success(request.id, self.icons(hashes).encode()),
-            Decision::Act(action) => self.act(request.id, action).await,
-            Decision::KeepAwake(args) => self.keep_awake(request.id, args).await,
-            Decision::Lock => self.lock(request.id).await,
-            Decision::Audio { device_id, change } => {
-                self.audio(request.id, device_id, change).await
-            }
-            Decision::Media { player_id, command } => {
-                self.media(request.id, player_id, command).await
-            }
-            Decision::Launch { entry_id, number } => {
-                self.launch(request.id, &entry_id, number).await
-            }
-            Decision::OpenLauncher => self.open_launcher(request.id).await,
-            Decision::Type { target, text } => self.type_text(request.id, target, &text).await,
-            Decision::Key { target, press } => self.press_key(request.id, target, &press).await,
-        };
-        self.send(Message::Res(response)).await
     }
 
     /// The `icon.get` result. Never waits for the icon worker.

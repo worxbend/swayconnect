@@ -1,18 +1,67 @@
-//! Answers that reach past the dispatch table: topic states and their pushes, sway actions,
-//! keep awake and lock (`docs/PROTOCOL.md` 8, 17.6 to 17.8), with the audit line of each tier
-//! 2 request (`docs/DESIGN.md` 11.8). Slice D-WIRE.2a.
+//! The answer to each request, and those that reach past the dispatch table: topic states
+//! and their pushes, sway actions, keep awake and lock (`docs/PROTOCOL.md` 8, 17.6 to
+//! 17.8), with the audit line of each tier 2 request (`docs/DESIGN.md` 11.8). Slice
+//! D-WIRE.2a.
 
-use swayconnect_protocol::ops::{EVENT_STATE_CHANGED, KeepAwake, Operation, TopicState};
-use swayconnect_protocol::{ErrorBody, Evt, JsonObject, Message, Res};
+use std::sync::atomic::Ordering;
+
+use swayconnect_protocol::ops::{
+    EVENT_STATE_CHANGED, KeepAwake, Operation, TopicState, encode_subscribe_result,
+};
+use swayconnect_protocol::{ByeCode, ErrorBody, Evt, JsonObject, Message, Req, Res};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::feeds::Viewer;
 use super::{Flow, Session};
 use crate::audit::{Op, Outcome, Record};
-use crate::dispatch::{self, Topic};
+use crate::dispatch::{self, Caller, Decision, Topic};
 use crate::sway_handle::Action;
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
+    /// Answers one request: dispatch decides, then the matching handler runs.
+    pub(super) async fn answer(&mut self, request: &Req) -> Flow {
+        // Before `read_only`: the panic switch stores it, then bumps the epoch, so a request
+        // that reads `false` holds an epoch the switch outdates.
+        let epoch = self.input.epoch();
+        let caller = Caller {
+            security: &self.security,
+            device: &self.device_id,
+            scopes: &self.scopes,
+            is_read_only: self.read_only.load(Ordering::SeqCst),
+            features: self.controls.features(),
+        };
+        let response = match dispatch::decide(&caller, request) {
+            Decision::Revoked => return Flow::Bye(ByeCode::Revoked),
+            Decision::Refuse(error) => Res::failure(request.id, error),
+            Decision::Pong => Res::success(request.id, JsonObject::new()),
+            Decision::Subscribe(topics) => {
+                let states = self.subscribe(&topics);
+                Res::success(request.id, encode_subscribe_result(&states))
+            }
+            Decision::Icons(hashes) => Res::success(request.id, self.icons(hashes).encode()),
+            Decision::Act(action) => self.act(request.id, action).await,
+            Decision::KeepAwake(args) => self.keep_awake(request.id, args).await,
+            Decision::Lock => self.lock(request.id).await,
+            Decision::Audio { device_id, change } => {
+                self.audio(request.id, device_id, change).await
+            }
+            Decision::Media { player_id, command } => {
+                self.media(request.id, player_id, command).await
+            }
+            Decision::Launch { entry_id, number } => {
+                self.launch(request.id, &entry_id, number).await
+            }
+            Decision::OpenLauncher => self.open_launcher(request.id).await,
+            Decision::Type { target, text } => {
+                self.type_text(request.id, epoch, target, &text).await
+            }
+            Decision::Key { target, press } => {
+                self.press_key(request.id, epoch, target, &press).await
+            }
+        };
+        self.send(Message::Res(response)).await
+    }
+
     /// Follows the topics that are not followed yet and returns each state, in request
     /// order.
     pub(super) fn subscribe(&mut self, topics: &[Topic]) -> Vec<TopicState> {

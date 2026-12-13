@@ -1,6 +1,5 @@
 //! Test support: fake sway IPC server, fake programs, temp directories, fixtures
-//! (`docs/DESIGN.md` 9.1, 11.12), and the sealed session of real programs
-//! (`docs/M2C_PLAN.md` 3).
+//! (`docs/DESIGN.md` 9.1, 11.12), and the sealed session of real programs.
 //!
 //! Depends on neither `swayconnect-daemon` nor `swayconnect-protocol`.
 

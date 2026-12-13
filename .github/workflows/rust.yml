@@ -16,6 +16,7 @@ on:
       - ".github/workflows/rust.yml"
   pull_request:
     paths: *rust-paths
+  workflow_dispatch:
 
 concurrency:
   group: rust-${{ github.ref }}
@@ -26,7 +27,7 @@ permissions:
 
 jobs:
   check:
-    name: fmt, clippy, test
+    name: fmt, clippy, doc, test
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,6 +45,11 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Rustdoc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --locked
 
       # Tests use a fake sway on a temp Unix socket. No compositor runs here.
       - name: Test

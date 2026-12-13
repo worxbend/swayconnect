@@ -34,10 +34,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swayconnect.android.R
-import com.swayconnect.android.ui.MainViewModel
 import com.swayconnect.android.ui.common.AppIcon
 import com.swayconnect.android.ui.desktop.GatedButton
+import com.swayconnect.android.ui.desktop.WindowController
 import com.swayconnect.android.ui.desktop.displayTitle
+import com.swayconnect.android.ui.shell.ShellNavigator
 import com.swayconnect.android.ui.state.Sheet
 import com.swayconnect.android.ui.state.UiState
 import com.swayconnect.android.ui.state.durationChoicesS
@@ -61,15 +62,15 @@ private val CHOICE_PADDING = 8.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MoreSheet(state: UiState, viewModel: MainViewModel) {
+internal fun MoreSheet(state: UiState, more: MoreController, windows: WindowController, shell: ShellNavigator) {
     val sheet = state.sheet
     if (sheet != Sheet.KeepAwakeDuration && sheet != Sheet.Scratchpad) return
-    ModalBottomSheet(onDismissRequest = viewModel::closeSheet, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = shell::closeSheet, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (sheet == Sheet.KeepAwakeDuration) DurationSheet(state, viewModel) else ScratchpadSheet(state, viewModel)
+            if (sheet == Sheet.KeepAwakeDuration) DurationSheet(state, more, shell) else ScratchpadSheet(state, windows, shell)
         }
     }
 }
@@ -79,14 +80,14 @@ fun MoreSheet(state: UiState, viewModel: MainViewModel) {
  * holds it. Nothing to choose before the `session` state, in the cooldown or while the op is not available.
  */
 @Composable
-private fun DurationSheet(state: UiState, viewModel: MainViewModel) {
+private fun DurationSheet(state: UiState, more: MoreController, shell: ShellNavigator) {
     SheetTitle(stringResource(R.string.keep_awake_sheet_title))
     val tile = keepAwakeTile(state)
     val keepAwake = state.session?.state?.keepAwake
     val face = tile?.face
     val choose = { seconds: Long ->
-        viewModel.closeSheet()
-        viewModel.keepAwakeOn(seconds)
+        shell.closeSheet()
+        more.keepAwakeOn(seconds)
     }
     when {
         tile == null || keepAwake == null || face == KeepAwakeFace.Waiting -> SheetLine(stringResource(R.string.more_waiting))
@@ -152,23 +153,23 @@ private fun choiceLabel(seconds: Long): String =
 
 /** The windows hidden in the scratchpad, each with Show (`scratchpad.show`, UX 10.3). Show closes the sheet. */
 @Composable
-private fun ScratchpadSheet(state: UiState, viewModel: MainViewModel) {
+private fun ScratchpadSheet(state: UiState, windows: WindowController, shell: ShellNavigator) {
     SheetTitle(stringResource(R.string.scratchpad))
-    val windows = state.desktop?.scratchpad
+    val hidden = state.desktop?.scratchpad
     val access = state.granted?.availabilityOf(Op.SCRATCHPAD_SHOW)
     when {
-        windows == null -> SheetLine(stringResource(R.string.more_waiting))
-        windows.isEmpty() -> SheetLine(stringResource(R.string.scratchpad_sheet_empty))
+        hidden == null -> SheetLine(stringResource(R.string.more_waiting))
+        hidden.isEmpty() -> SheetLine(stringResource(R.string.scratchpad_sheet_empty))
     }
-    for (window in windows.orEmpty()) {
+    for (window in hidden.orEmpty()) {
         ScratchpadRow(
             window = window,
             access = access,
             enabled = state.desktopLive && state.pendingTargetId != window.id,
-            onLocked = { scope -> viewModel.openSheet(Sheet.Locked(scope)) },
+            onLocked = { scope -> shell.openSheet(Sheet.Locked(scope)) },
         ) {
-            viewModel.closeSheet()
-            viewModel.showScratchpadWindow(window.id)
+            shell.closeSheet()
+            windows.showScratchpadWindow(window.id)
         }
     }
 }

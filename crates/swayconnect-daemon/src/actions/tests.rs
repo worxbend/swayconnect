@@ -298,6 +298,111 @@ fn a_workspace_without_a_usable_number_is_an_unsupported_target() {
     assert_eq!(highest, Ok(focus_number(999)));
 }
 
+/// Sway matches `number <token>` against the name's leading digits and, on a miss, creates
+/// a workspace named with the token. `01` is published as 1, so the canonical token `1`
+/// must not be sent. A number nobody has is still created.
+#[test]
+fn a_name_must_spell_the_canonical_decimal_of_its_number() {
+    let padded = desktop(
+        vec![workspace(4, Some(1), "01"), workspace(9, Some(2), "2")],
+        vec![window(5, 4)],
+    );
+    let refused = [
+        Action::FocusWorkspaceId(4),
+        Action::FocusWorkspaceNumber(1),
+        Action::MoveWindow {
+            window_id: 5,
+            to: WorkspaceTarget::Id(4),
+        },
+        Action::MoveWindow {
+            window_id: 5,
+            to: WorkspaceTarget::Number(1),
+        },
+    ];
+    for action in refused {
+        assert_eq!(
+            command_for(action, &padded),
+            Err(ActionError::UnsupportedTarget),
+            "{action:?}"
+        );
+    }
+
+    let eight = desktop(vec![workspace(8, Some(8), "08")], vec![window(5, 8)]);
+    assert_eq!(
+        command_for(Action::FocusWorkspaceNumber(8), &eight),
+        Err(ActionError::UnsupportedTarget)
+    );
+    let zero = desktop(vec![workspace(3, Some(0), "00")], Vec::new());
+    assert_eq!(
+        command_for(Action::FocusWorkspaceId(3), &zero),
+        Err(ActionError::UnsupportedTarget)
+    );
+    // IPC number 1, but the next character is a digit, so `number 1` selects nothing.
+    let continued = desktop(vec![workspace(4, Some(1), "10")], vec![window(5, 4)]);
+    assert_eq!(
+        command_for(Action::FocusWorkspaceNumber(1), &continued),
+        Err(ActionError::UnsupportedTarget)
+    );
+    assert_eq!(
+        command_for(
+            Action::MoveWindow {
+                window_id: 5,
+                to: WorkspaceTarget::Number(1),
+            },
+            &continued,
+        ),
+        Err(ActionError::UnsupportedTarget)
+    );
+    // One correctly spelled workspace does not make the shared number usable.
+    let mixed = desktop(
+        vec![workspace(4, Some(1), "1"), workspace(6, Some(1), "01")],
+        vec![window(5, 4)],
+    );
+    assert_eq!(
+        command_for(Action::FocusWorkspaceNumber(1), &mixed),
+        Err(ActionError::UnsupportedTarget)
+    );
+    assert_eq!(
+        command_for(
+            Action::MoveWindow {
+                window_id: 5,
+                to: WorkspaceTarget::Number(1),
+            },
+            &mixed,
+        ),
+        Err(ActionError::UnsupportedTarget)
+    );
+
+    let spelled = desktop(
+        vec![
+            workspace(4, Some(1), "01"),
+            workspace(7, Some(8), "8:mail"),
+            workspace(3, Some(0), "0"),
+        ],
+        vec![window(5, 7)],
+    );
+    let number = |value| WorkspaceNumber::new(value).expect("0 to 999");
+    let allowed = [
+        (Action::FocusWorkspaceNumber(3), focus_number(3)),
+        (Action::FocusWorkspaceId(7), focus_number(8)),
+        (Action::FocusWorkspaceNumber(8), focus_number(8)),
+        (Action::FocusWorkspaceId(3), focus_number(0)),
+        (
+            Action::MoveWindow {
+                window_id: 5,
+                to: WorkspaceTarget::Id(7),
+            },
+            Command::MoveToWorkspace {
+                con_id: 5,
+                number: number(8),
+            },
+        ),
+    ];
+    for (action, command) in allowed {
+        assert_eq!(command_for(action, &spelled), Ok(command), "{action:?}");
+    }
+}
+
 #[test]
 fn a_number_above_999_is_refused_even_if_a_caller_lets_it_through() {
     for number in [1000, u16::MAX] {
@@ -343,42 +448,5 @@ fn while_sway_is_offline_every_action_is_unavailable() {
             let outcome = command_for(action, desktop);
             assert_eq!(outcome, Err(ActionError::SwayUnavailable), "{action:?}");
         }
-    }
-}
-
-#[test]
-fn the_error_text_of_sway_is_cleaned_and_cut_to_200_characters() {
-    let hostile = format!("bad\u{1b}[2J\u{202e}{}", "é".repeat(300));
-    let refused = swayconnect_sway::Error::CommandFailed(hostile);
-
-    let ActionError::SwayError(text) = failure(&refused) else {
-        panic!("a refused command is a sway error");
-    };
-
-    assert_eq!(text.chars().count(), 200);
-    assert!(text.starts_with("bad\u{fffd}[2J\u{fffd}éé"), "{text:?}");
-}
-
-#[test]
-fn a_reply_without_text_or_without_the_expected_shape_is_a_sway_error() {
-    let no_text = swayconnect_sway::Error::CommandFailed(String::new());
-    assert_eq!(
-        failure(&no_text),
-        ActionError::SwayError(NO_ERROR_TEXT.to_owned())
-    );
-    let quoted = serde_json::from_str::<u64>(r#""a window title""#).expect_err("not a u64");
-    assert_eq!(
-        failure(&quoted.into()),
-        ActionError::SwayError(NOT_A_COMMAND_RESULT.to_owned())
-    );
-}
-
-#[test]
-fn a_lost_connection_is_unavailable_and_no_answer_is_a_timeout() {
-    use swayconnect_sway::Error;
-    assert_eq!(failure(&Error::Timeout), ActionError::Timeout);
-    let broken_pipe = std::io::Error::from(std::io::ErrorKind::BrokenPipe);
-    for lost in [Error::Closed, Error::Io(broken_pipe), Error::BadMagic] {
-        assert_eq!(failure(&lost), ActionError::SwayUnavailable, "{lost}");
     }
 }

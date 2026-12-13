@@ -1,5 +1,6 @@
 //! An in-test sway socket in a temp directory, with its own copy of the framing.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
@@ -40,20 +41,24 @@ pub(crate) struct Peer(UnixStream);
 impl Peer {
     /// Returns the message type and the payload.
     pub(crate) async fn read_request(&mut self) -> (u32, Vec<u8>) {
+        self.try_read_request().await.expect("request")
+    }
+
+    /// [`read_request`](Self::read_request) without panicking when the client has closed.
+    pub(crate) async fn try_read_request(&mut self) -> io::Result<(u32, Vec<u8>)> {
         let mut header = [0u8; 14];
-        self.0
-            .read_exact(&mut header)
-            .await
-            .expect("request header");
-        assert_eq!(&header[..6], b"i3-ipc");
+        self.0.read_exact(&mut header).await?;
+        if &header[..6] != b"i3-ipc" {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "request does not start with i3-ipc",
+            ));
+        }
         let len = u32::from_ne_bytes(header[6..10].try_into().expect("4 bytes"));
         let code = u32::from_ne_bytes(header[10..14].try_into().expect("4 bytes"));
         let mut payload = vec![0u8; len as usize];
-        self.0
-            .read_exact(&mut payload)
-            .await
-            .expect("request payload");
-        (code, payload)
+        self.0.read_exact(&mut payload).await?;
+        Ok((code, payload))
     }
 
     pub(crate) async fn send(&mut self, code: u32, payload: &[u8]) {

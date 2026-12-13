@@ -1,7 +1,7 @@
 //! Remote keyboard: targets, text, key presses, the `input.text` result and the `detail` of
 //! the input errors (`docs/PROTOCOL.md` 17.13).
 //!
-//! Typed text is never logged (`AGENTS.md` section 5 rule 6), so the `Debug` output of
+//! Typed text is never logged, so the `Debug` output of
 //! [`InputText`] gives its length only.
 
 use std::fmt;

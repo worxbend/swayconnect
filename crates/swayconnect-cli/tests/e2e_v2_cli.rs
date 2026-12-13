@@ -1,4 +1,4 @@
-//! The M1 subcommands of `swayconnect` (`docs/V2_PLAN.md` slice CLI.1) against a
+//! The M1 subcommands of `swayconnect` against a
 //! `swayconnectd` child process and the fake sway with the layout fixture of the testkit.
 
 mod e2e_support;

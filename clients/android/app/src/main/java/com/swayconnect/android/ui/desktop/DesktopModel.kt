@@ -94,9 +94,9 @@ data class PageMode(val showMap: Boolean, val forced: ListReason?)
  * picked "Dense workspace · Show list" for this page ([listForPage]).
  */
 fun pageMode(desktop: Desktop, workspace: Workspace, chosen: ViewMode, listForPage: Boolean): PageMode {
-    if (workspace.layout != null) return PageMode(showMap = chosen == ViewMode.Map && !listForPage, forced = null)
+    if (workspace.layout.orNull() != null) return PageMode(showMap = chosen == ViewMode.Map && !listForPage, forced = null)
     // A daemon that knows 17.4 sends `outputs`; one that does not sends no layout at all.
-    val oldDaemon = desktop.outputs == null && desktop.layoutsCut == null && desktop.workspaces.all { it.layout == null }
+    val oldDaemon = desktop.outputs == null && desktop.layoutsCut == null && desktop.workspaces.all { it.layout.orNull() == null }
     val reason = when {
         oldDaemon -> ListReason.OldDaemon
         desktop.layoutsCut == true -> ListReason.LayoutCut
@@ -124,7 +124,7 @@ fun pageWindows(desktop: Desktop, workspace: Workspace): PageWindows {
     val own = desktop.windows.filter { it.workspaceId == workspace.id }
     val byId = own.associateBy { it.id }
     val walk = TreeWalk(byId.keys)
-    workspace.layout?.let { layout ->
+    workspace.layout.orNull()?.let { layout ->
         layout.tiled?.let { walk.visit(it, group = null) }
         layout.floating.forEach { walk.visit(it, group = null) }
     }
@@ -135,7 +135,7 @@ fun pageWindows(desktop: Desktop, workspace: Workspace): PageWindows {
         ordered = ordered,
         groups = walk.groups,
         sameAppIndex = MapGeometry.sameAppIndexes(ordered.map { it.id }, byId),
-        outsideLayout = if (workspace.layout == null) emptyList() else outside,
+        outsideLayout = if (workspace.layout.orNull() == null) emptyList() else outside,
     )
 }
 
@@ -185,7 +185,7 @@ fun lowestFreeNumber(desktop: Desktop): Int? {
  * tiled tree, or it is the workspace's only tile (no container is sent around it).
  */
 fun containerLayoutOf(workspace: Workspace, windowId: Long): WindowLayout? {
-    val root = workspace.layout?.tiled as? ContainerTile ?: return null
+    val root = workspace.layout.orNull()?.tiled as? ContainerTile ?: return null
     return parentOf(root, windowId)?.kind?.let(::windowLayoutOf)
 }
 

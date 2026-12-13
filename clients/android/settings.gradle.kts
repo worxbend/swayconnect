@@ -24,7 +24,7 @@ rootProject.name = "swayconnect-android"
 
 include(":protocol")
 
-// :app is written only after :protocol is green in CI (docs/IMPLEMENTATION_PLAN.md, S9).
+// :app is written only after :protocol is green in CI.
 if (settingsDir.resolve("app/build.gradle.kts").exists()) {
     include(":app")
 }

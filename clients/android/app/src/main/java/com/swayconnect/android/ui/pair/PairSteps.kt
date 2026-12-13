@@ -38,7 +38,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.swayconnect.android.R
 import com.swayconnect.android.ui.state.PairTarget
+import com.swayconnect.android.ui.theme.LocalHaptics
+import com.swayconnect.android.ui.theme.SwayHaptic
 import com.swayconnect.android.ui.theme.tabular
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** A white card on the greige background (UX 3.1, shape `large`). */
@@ -115,6 +118,9 @@ internal fun WelcomeCard(error: String?, serverName: String?, onLink: (String) -
 @Composable
 private fun CommandPill(command: String, onCopy: (String) -> Unit) {
     val copyLabel = stringResource(R.string.pair_copy_command)
+    val haptics = LocalHaptics.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableStateOf(false) }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp),
@@ -129,10 +135,18 @@ private fun CommandPill(command: String, onCopy: (String) -> Unit) {
                 )
             }
             TextButton(
-                onClick = { onCopy(command) },
+                onClick = {
+                    onCopy(command)
+                    haptics.perform(SwayHaptic.Confirm)
+                    copied = true
+                    scope.launch {
+                        delay(1500)
+                        copied = false
+                    }
+                },
                 modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = copyLabel },
             ) {
-                Text(stringResource(R.string.pair_copy))
+                Text(stringResource(if (copied) R.string.pair_copied else R.string.pair_copy))
             }
         }
     }

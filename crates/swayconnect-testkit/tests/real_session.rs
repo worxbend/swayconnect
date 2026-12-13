@@ -1,4 +1,4 @@
-//! The sealed session against the real programs (`docs/M2C_PLAN.md` 3, slice R0).
+//! The sealed session against the real programs.
 //! Runs only with the `real-backends` feature: `just real`.
 
 #![cfg(feature = "real-backends")]

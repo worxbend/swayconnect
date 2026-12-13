@@ -162,7 +162,7 @@ pub struct Gate {
 
 impl Gate {
     pub fn install(programs: &FakeProcs, name: &str) -> Gate {
-        // `<program>.log`, where `fake-proc` appends its argv (`docs/V2_PLAN.md` TK.2).
+        // `<program>.log`, where `fake-proc` appends its argv.
         let mut log = programs.program(name).into_os_string();
         log.push(".log");
         let log = PathBuf::from(log);

@@ -1,4 +1,4 @@
-//! Typing against the real compositor (`docs/M2C_PLAN.md` 4, slice R3): a read-write daemon
+//! Typing against the real compositor: a read-write daemon
 //! in this process types through its real `zwp_virtual_keyboard_v1` into the headless sway
 //! of a `RealSession`. The targets are foot windows that run `cat` into a FIFO the test
 //! reads, and the real fuzzel as the launcher. The guard reads the real `/proc`. Every
@@ -216,7 +216,7 @@ impl RealInput {
 
 /// The guard reads the real `/proc` of the own uid: a locked live screen or a live keyboard
 /// grabber refuses every part. Says so instead of failing later with `locked` or
-/// `keyboard_grabbed` (`docs/M2C_PLAN.md` 5 risk 1).
+/// `keyboard_grabbed`.
 fn refuse_a_locked_or_grabbed_desktop(config: &Config) {
     let scanner = ProcScanner::new(PathBuf::from("/proc"), getuid().as_raw(), &config.session);
     let facts = scanner.scan().expect("read /proc");

@@ -48,7 +48,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.swayconnect.android.R
-import com.swayconnect.android.ui.MainViewModel
+import com.swayconnect.android.ui.connection.ConnectionSupervisor
+import com.swayconnect.android.ui.shell.ShellNavigator
 import com.swayconnect.android.ui.state.Area
 import com.swayconnect.android.ui.state.Sheet
 import com.swayconnect.android.ui.state.UiState
@@ -78,59 +79,59 @@ private const val LANDSCAPE_MAX_HEIGHT_DP = 480
  * page clear of the floating nav.
  */
 @Composable
-fun DesktopArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingValues) {
+internal fun DesktopArea(state: UiState, navigator: DesktopNavigator, windows: WindowController, shell: ShellNavigator, connection: ConnectionSupervisor, contentPadding: PaddingValues) {
     val desktop = remember(state.desktop) { state.desktop?.forDisplay() }
     val padding = pagePadding(contentPadding)
     // The ids of the last "+N small windows" chip; the sheet lists the whole workspace when they are lost.
     val smallWindowIds = remember { mutableStateOf<List<Long>>(emptyList()) }
-    val actions = remember(viewModel) { pageActions(viewModel, smallWindowIds) }
+    val actions = remember(windows, navigator, shell) { pageActions(windows, navigator, shell, smallWindowIds) }
     val facts = pageFacts(state, desktop)
     when {
-        desktop == null -> SkeletonDesktop(state, padding, viewModel::retryNow)
-        desktop.workspaces.isEmpty() -> NoWorkspaces(state, desktop, facts, padding, viewModel::retryNow)
-        else -> DesktopPager(state, desktop, facts, actions, viewModel, padding)
+        desktop == null -> SkeletonDesktop(state, padding, connection::retryNow)
+        desktop.workspaces.isEmpty() -> NoWorkspaces(state, desktop, facts, padding, connection::retryNow)
+        else -> DesktopPager(state, desktop, facts, actions, navigator, shell, connection, padding)
     }
     if (desktop != null) {
-        DesktopSheet(state.sheet, desktop, facts, actions, smallWindowIds.value, viewModel::closeSheet)
+        DesktopSheet(state.sheet, desktop, facts, actions, smallWindowIds.value, shell::closeSheet)
     }
     ActionHaptics(state)
 }
 
-private fun pageActions(viewModel: MainViewModel, smallWindowIds: MutableState<List<Long>>) =
+private fun pageActions(windows: WindowController, navigator: DesktopNavigator, shell: ShellNavigator, smallWindowIds: MutableState<List<Long>>) =
     PageActions(
-        onFocusWindow = viewModel::focusWindow,
-        onWindowSheet = { viewModel.openSheet(Sheet.WindowActions(it)) },
-        onFullscreen = { window -> if (window.fullscreen) viewModel.leaveFullscreen(window.id) else viewModel.enterFullscreen(window.id) },
-        onSetView = viewModel::setViewMode,
-        onShowOnComputer = viewModel::showOnComputer,
-        onFollowChip = viewModel::followMovedChip,
-        onDismissListHint = viewModel::dismissListHint,
-        onOpenGroup = { workspaceId, ids -> viewModel.openSheet(Sheet.TabGroup(workspaceId, ids)) },
+        onFocusWindow = windows::focusWindow,
+        onWindowSheet = { shell.openSheet(Sheet.WindowActions(it)) },
+        onFullscreen = { window -> if (window.fullscreen) windows.leaveFullscreen(window.id) else windows.enterFullscreen(window.id) },
+        onSetView = shell::setViewMode,
+        onShowOnComputer = navigator::showOnComputer,
+        onFollowChip = navigator::followMovedChip,
+        onDismissListHint = navigator::dismissListHint,
+        onOpenGroup = { workspaceId, ids -> shell.openSheet(Sheet.TabGroup(workspaceId, ids)) },
         onSmallWindows = { workspaceId, ids ->
             smallWindowIds.value = ids
-            viewModel.openSheet(Sheet.SmallWindows(workspaceId))
+            shell.openSheet(Sheet.SmallWindows(workspaceId))
         },
-        onOpenLaunch = { viewModel.selectArea(Area.Launch) },
-        onLocked = { viewModel.openSheet(Sheet.Locked(it)) },
-        window = windowOps(viewModel),
+        onOpenLaunch = { shell.selectArea(Area.Launch) },
+        onLocked = { shell.openSheet(Sheet.Locked(it)) },
+        window = windowOps(windows, shell),
     )
 
-private fun windowOps(viewModel: MainViewModel) =
+private fun windowOps(windows: WindowController, shell: ShellNavigator) =
     WindowOps(
-        onToggleFloating = { window -> if (window.floating) viewModel.tileWindow(window.id) else viewModel.floatWindow(window.id) },
-        onOpenMove = { viewModel.openSheet(Sheet.MoveTo(it)) },
-        onMoveToWorkspace = viewModel::moveWindow,
-        onMoveToNumber = viewModel::moveWindowToNumber,
-        onLayout = viewModel::setWindowLayout,
-        onScratchpad = viewModel::sendToScratchpad,
+        onToggleFloating = { window -> if (window.floating) windows.tileWindow(window.id) else windows.floatWindow(window.id) },
+        onOpenMove = { shell.openSheet(Sheet.MoveTo(it)) },
+        onMoveToWorkspace = windows::moveWindow,
+        onMoveToNumber = windows::moveWindowToNumber,
+        onLayout = windows::setWindowLayout,
+        onScratchpad = windows::sendToScratchpad,
         // The hold is the yes: the view model sends window.close only through its confirm sheet, so the held
         // button opens that sheet and confirms it in one step; it is never drawn.
         onCloseHeld = { id ->
-            viewModel.askToCloseWindow(id)
-            viewModel.confirmClose()
+            windows.askToCloseWindow(id)
+            windows.confirmClose()
         },
-        onAskClose = viewModel::askToCloseWindow,
-        onConfirmClose = viewModel::confirmClose,
+        onAskClose = windows::askToCloseWindow,
+        onConfirmClose = windows::confirmClose,
     )
 
 @Composable
@@ -182,7 +183,7 @@ private fun pagePadding(shell: PaddingValues): PaddingValues {
 }
 
 @Composable
-private fun DesktopPager(state: UiState, desktop: Desktop, facts: PageFacts, actions: PageActions, viewModel: MainViewModel, padding: PaddingValues) {
+private fun DesktopPager(state: UiState, desktop: Desktop, facts: PageFacts, actions: PageActions, navigator: DesktopNavigator, shell: ShellNavigator, connection: ConnectionSupervisor, padding: PaddingValues) {
     val pages = desktop.workspaces
     val currentPages = rememberUpdatedState(pages)
     val startIndex = state.shownPageIndex.coerceAtLeast(0)
@@ -193,12 +194,12 @@ private fun DesktopPager(state: UiState, desktop: Desktop, facts: PageFacts, act
     val reduceMotion = LocalReduceMotion.current
     val motion = LocalSwayMotion.current
     // Every scroll that stops is reported with the id read now (A3 pager contract rule 2).
-    val settle: () -> Unit = { currentPages.value.getOrNull(pagerState.currentPage)?.let { viewModel.onPageSettled(it.id) } }
+    val settle: () -> Unit = { currentPages.value.getOrNull(pagerState.currentPage)?.let { navigator.onPageSettled(it.id) } }
 
-    PagerEffects(pagerState, currentPages, state.selectedWorkspaceId, viewModel, settle)
+    PagerEffects(pagerState, currentPages, state.selectedWorkspaceId, navigator, settle)
     KeepCardInView(pagerState, rowState, rowGesture)
-    TouchExploration(viewModel::onTouchExplorationChanged)
-    MovedChipTimeout(state.followFocusChip, viewModel::dismissMovedChip)
+    TouchExploration(navigator::onTouchExplorationChanged)
+    MovedChipTimeout(state.followFocusChip, navigator::dismissMovedChip)
 
     val alpha by animateFloatAsState(if (state.desktopLive) 1f else STALE_ALPHA, motion.slowEffectsSpec(), label = "stale")
     val staleSpoken = stringResource(R.string.desktop_stale_spoken)
@@ -206,7 +207,7 @@ private fun DesktopPager(state: UiState, desktop: Desktop, facts: PageFacts, act
     Column(
         Modifier
             .fillMaxSize()
-            .pointerInput(viewModel) { reportFingers(viewModel::onPagerTouch) },
+            .pointerInput(navigator) { reportFingers(navigator::onPagerTouch) },
     ) {
         WorkspaceRow(
             desktop = desktop,
@@ -217,11 +218,11 @@ private fun DesktopPager(state: UiState, desktop: Desktop, facts: PageFacts, act
             enabled = state.desktopLive,
             compact = compact,
             actions = CardActions(
-                onTap = viewModel::onCardTap,
-                onLongPress = { viewModel.openSheet(Sheet.WorkspaceActions(it)) },
-                onShowOnComputer = viewModel::showOnComputer.takeIf { facts.browse && facts.live },
+                onTap = navigator::onCardTap,
+                onLongPress = { shell.openSheet(Sheet.WorkspaceActions(it)) },
+                onShowOnComputer = navigator::showOnComputer.takeIf { facts.browse && facts.live },
             ),
-            onRowDragStart = viewModel::onUserDrag,
+            onRowDragStart = navigator::onUserDrag,
             onRowSettled = { index ->
                 scope.launch {
                     pagerState.scrollToPage(index)
@@ -245,7 +246,7 @@ private fun DesktopPager(state: UiState, desktop: Desktop, facts: PageFacts, act
         val direction = LocalLayoutDirection.current
         StaleBanner(
             state,
-            viewModel::retryNow,
+            connection::retryNow,
             Modifier.padding(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction)),
         )
         HorizontalPager(
@@ -301,14 +302,14 @@ private fun PagerEffects(
     pagerState: PagerState,
     pages: State<List<Workspace>>,
     selectedId: Long?,
-    viewModel: MainViewModel,
+    navigator: DesktopNavigator,
     settle: () -> Unit,
 ) {
     val haptics = LocalHaptics.current
     val reduceMotion = LocalReduceMotion.current
     val motion = LocalSwayMotion.current
     LaunchedEffect(pagerState) {
-        pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) viewModel.onUserDrag() }
+        pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) navigator.onUserDrag() }
     }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.isScrollInProgress }.drop(1).collect { scrolling ->

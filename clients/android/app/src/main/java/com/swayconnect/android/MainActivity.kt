@@ -1,12 +1,15 @@
 package com.swayconnect.android
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -14,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,6 +38,7 @@ import com.swayconnect.android.ui.shell.VolumeKey
 import com.swayconnect.android.ui.shell.volumeKeyTarget
 import com.swayconnect.android.ui.state.Screen
 import com.swayconnect.android.ui.theme.SwayConnectTheme
+import com.swayconnect.android.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -51,9 +56,32 @@ class MainActivity : ComponentActivity() {
         // The session lives only while the activity is started. Background means disconnect.
         // A pairing attempt is the exception: it lives in the view model until it ends.
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.connectWhileStarted() }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.connection.connectWhileStarted() }
         }
-        setContent { SwayConnectTheme { App(viewModel, volumeKeyPresses) } }
+        setContent {
+            val settings by viewModel.preferences.settings.collectAsStateWithLifecycle()
+            val dark = when (settings.themeMode) {
+                ThemeMode.System -> isSystemInDarkTheme()
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
+            DisposableEffect(dark) {
+                val barStyle = if (dark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                onDispose {}
+            }
+            SwayConnectTheme(
+                mode = settings.themeMode,
+                reduceMotionSetting = settings.reduceMotion,
+                hapticLevel = settings.hapticLevel,
+            ) {
+                App(viewModel, volumeKeyPresses)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -71,10 +99,10 @@ class MainActivity : ComponentActivity() {
         val key = volumeKeyOf(keyCode) ?: return super.onKeyDown(keyCode, event)
         val sink = volumeKeyTarget(viewModel.state.value, key) ?: return super.onKeyDown(keyCode, event)
         when (key) {
-            VolumeKey.Up -> viewModel.stepDefaultVolume(VOLUME_KEY_STEP_PCT)
-            VolumeKey.Down -> viewModel.stepDefaultVolume(-VOLUME_KEY_STEP_PCT)
+            VolumeKey.Up -> viewModel.audio.stepDefaultVolume(VOLUME_KEY_STEP_PCT)
+            VolumeKey.Down -> viewModel.audio.stepDefaultVolume(-VOLUME_KEY_STEP_PCT)
             // A held mute key repeats; only the first press toggles.
-            VolumeKey.Mute -> if (event.repeatCount == 0) viewModel.setMuted(sink.id, !sink.muted) else return true
+            VolumeKey.Mute -> if (event.repeatCount == 0) viewModel.audio.setMuted(sink.id, !sink.muted) else return true
         }
         volumeKeyPresses.intValue++
         return true
@@ -100,7 +128,7 @@ class MainActivity : ComponentActivity() {
         // reopened from the recents list. That link is used up; the app cannot clear the system's copy.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val link = intent.dataString ?: return
-        viewModel.onPairingLink(link)
+        viewModel.pairing.onPairingLink(link)
         // The link holds the pairing secret: this activity's own copy of the intent drops it.
         intent.data = null
     }
@@ -115,14 +143,14 @@ private fun App(viewModel: MainViewModel, volumeKeyPresses: IntState) {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
-        Screen.Pair -> PairScreen(state, viewModel)
+        Screen.Pair -> PairScreen(state, viewModel.pairing, viewModel.shell)
         Screen.Desktop ->
             if (state.unpaired || state.wrongKey) {
                 // Full screen (docs/UX.md 16): nothing of the shell for a computer this phone cannot trust now.
-                TrustLostPage(wrongKey = !state.unpaired, serverName = state.lostServerName, onPairAgain = viewModel::showPairScreen)
+                TrustLostPage(wrongKey = !state.unpaired, serverName = state.lostServerName, onPairAgain = viewModel.shell::showPairScreen)
             } else {
                 CompositionLocalProvider(LocalIconCache provides viewModel.iconCache) {
-                    AppShell(state, viewModel, volumeKeyPresses) { padding -> DesktopArea(state, viewModel, padding) }
+                    AppShell(state, viewModel, volumeKeyPresses) { padding -> DesktopArea(state, viewModel.navigator, viewModel.windows, viewModel.shell, viewModel.connection, padding) }
                 }
             }
     }

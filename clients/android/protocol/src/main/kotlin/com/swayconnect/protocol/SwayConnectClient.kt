@@ -5,11 +5,11 @@ import java.io.IOException
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -88,6 +89,8 @@ private fun randomNonce(): ByteArray = ByteArray(Proofs.NONCE_BYTES).also { secu
  * One call is one connection; reconnecting and backoff belong to the caller.
  *
  * @param ioDispatcher runs the blocking socket calls.
+ * @param onOpened runs when TCP and TLS are up for a caller that still waits, where "connecting" turns into
+ *   "authenticating".
  * @param nonceSource gives 32 fresh random bytes per connection. Replaced only by the vector tests.
  */
 class SwayConnectClient internal constructor(
@@ -96,13 +99,15 @@ class SwayConnectClient internal constructor(
     private val clientInfo: ClientInfo,
     private val nonceSource: () -> ByteArray,
     private val timing: Timing,
+    private val onOpened: () -> Unit = {},
 ) {
     constructor(
         transport: Transport,
         ioDispatcher: CoroutineDispatcher,
         clientInfo: ClientInfo,
+        onOpened: () -> Unit = {},
         nonceSource: () -> ByteArray = ::randomNonce,
-    ) : this(transport, ioDispatcher, clientInfo, nonceSource, Timing())
+    ) : this(transport, ioDispatcher, clientInfo, nonceSource, Timing(), onOpened)
 
     /**
      * Pairs with the server of [uri] and returns once the owner has confirmed the device on the desktop.
@@ -182,8 +187,8 @@ class SwayConnectClient internal constructor(
         pinned: ByteArray,
         block: suspend CoroutineScope.(Connection) -> T,
     ): T {
-        // Not cancellable: a connection opened while the caller is cancelled would never be closed.
-        val connection = withContext(ioDispatcher + NonCancellable) { transport.open(host, port, pinned) }
+        val connection = open(host, port, pinned)
+        onOpened()
         try {
             return coroutineScope {
                 // Undispatched: a watcher that is cancelled before its first dispatch never runs, and
@@ -207,6 +212,22 @@ class SwayConnectClient internal constructor(
             connection.close()
         }
     }
+
+    /**
+     * Runs [Transport.open] without making a cancelled caller wait for it: TCP connect and the TLS
+     * handshake block and ignore cancellation. A connection that comes back after the cancel is closed.
+     */
+    private suspend fun open(host: String, port: Int, pinned: ByteArray): Connection =
+        suspendCancellableCoroutine { waiting ->
+            // Not a child of the caller, which must not wait for it. The transport's own connect and
+            // handshake timeouts end it.
+            CoroutineScope(ioDispatcher).launch {
+                runCatching { transport.open(host, port, pinned) }.fold(
+                    onSuccess = { connection -> waiting.resume(connection) { _, late, _ -> late.close() } },
+                    onFailure = { failure -> waiting.resumeWithException(failure) },
+                )
+            }
+        }
 
     private class Exchange(val clientNonce: ByteArray, val context: ByteArray)
 

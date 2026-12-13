@@ -1,7 +1,7 @@
-# swayconnect protocol, version 1
+# swayconnect Protocol, Version 1
 
-Status: draft for stage 1. Normative.
-Protocol version: `1`. Document revision: 2026-11-13, after the security, implementability and scope review.
+Status: stable (`v1.0.0`). Normative.
+Protocol version: `1` (including additive extensions in section 17).
 
 This file is the contract between the daemon (`swayconnectd`) and every client.
 A client author needs this file and the vector files in `protocol/vectors/v1/`. Nothing else.
@@ -26,7 +26,7 @@ Contents:
 14. Limits (all numbers in one place)
 15. Conformance vectors
 16. Client implementation checklist
-17. Version 1 additive extensions (v2 features). Draft, optional capabilities; see 17.1.
+17. Version 1 additive extensions (layout, icons, window actions, keep-awake, lock, audio, media, apps, remote input); see 17.1.
 
 ---
 
@@ -1159,7 +1159,7 @@ How to get the leaf certificate DER and keep the signature check in common stack
 
 ## 17. Version 1 additive extensions (v2 features)
 
-Status: **draft**. Revision 2026-11-13 (review 2). Written for `docs/V2_PLAN.md`. Nothing in this section is implemented yet.
+Status: **draft**. Revision 2026-11-13 (review 2). Nothing in this section is implemented yet.
 
 Every item here is an addition allowed by 13.1: new optional fields, new operations, new topics, new scopes, new error and `bye` codes. Protocol stays `1`. ALPN stays `swayconnect/1`. No existing field, message or rule of sections 1 to 16 changes meaning.
 
@@ -1349,7 +1349,7 @@ All are actions (7.2): rate limited, refused in read-only mode, `ok` means sway 
 
 | `op` | Args | Sway command (server side, informative) | Errors beyond 7.2's usual set |
 |---|---|---|---|
-| `window.move` | `window_id` int, and exactly one of `workspace_id` int or `number` int 0..999 | `[con_id=<id>] move container to workspace number <n>` | `unsupported_target` (workspace without a usable number, as in `workspace.focus`) |
+| `window.move` | `window_id` int, and exactly one of `workspace_id` int or `number` int 0..999 | `[con_id=<id>] move --no-auto-back-and-forth container to workspace number <n>` | `unsupported_target` (workspace without a usable number, as in `workspace.focus`) |
 | `window.floating` | `window_id` int, `enabled` bool | `[con_id=<id>] floating enable` or `disable` | |
 | `window.layout` | `window_id` int, `layout` one of `splith`, `splitv`, `tabbed`, `stacking` | `[con_id=<id>] layout <layout>`. It changes the window's parent container. | |
 | `window.scratchpad` | `window_id` int | `[con_id=<id>] move scratchpad` | |

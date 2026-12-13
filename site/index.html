@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>swayconnect — Secure remote control for your sway Wayland desktop</title>
+  <meta name="description" content="Remote control for a sway Wayland desktop. Rust daemon and CLI plus Jetpack Compose Android app over pinned TLS 1.3 with typed sway IPC, layout mini-map, PipeWire audio, MPRIS media, app launcher, and virtual keyboard." />
+  <meta property="og:title" content="swayconnect — Remote control for your sway desktop" />
+  <meta property="og:description" content="Typed sway IPC, pinned TLS 1.3, Rust daemon & CLI, and Jetpack Compose Android client." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="og-card.svg" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="swayconnect home">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#0E0E12" />
+          <rect x="11" y="11" width="21" height="42" rx="5" fill="#E4E46C" />
+          <rect x="15" y="16" width="13" height="3" rx="1.5" fill="#14141C" />
+          <rect x="36" y="11" width="17" height="20" rx="5" fill="#EDEAE4" />
+          <rect x="36" y="35" width="17" height="18" rx="5" fill="#2E2E3A" />
+          <circle cx="44.5" cy="44" r="3.5" fill="#8DBF7A" />
+        </svg>
+        <span>swayconnect</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#cli">CLI</a>
+        <a href="#docs">Docs</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme">Dark</button>
+        <a class="icon-btn" href="https://github.com/worxbend/swayconnect" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="top" class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="hero-eyebrow">
+            <span class="pill pill-ok tabular"><span class="dot"></span>v1.0.0 Stable</span>
+            <span class="pill">Protocol v1</span>
+            <span class="pill">MIT License</span>
+          </div>
+          <h1>Remote control for your sway desktop, without a shell.</h1>
+          <p class="hero-lead">
+            <strong>swayconnect</strong> pairs your Android phone or Rust CLI with <code>swayconnectd</code> over
+            pinned TLS 1.3. See live workspace layouts and app icons, steer windows, adjust PipeWire audio and MPRIS
+            media, launch apps, keep the screen awake, or type remotely—backed by typed sway IPC and an instant
+            <code>SIGUSR1</code> panic switch.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="#quickstart">Quick Start <span class="btn-accent" aria-hidden="true">→</span></a>
+            <a class="btn btn-secondary" href="https://github.com/worxbend/swayconnect/releases" target="_blank" rel="noreferrer">Download APK &amp; Binaries</a>
+          </div>
+          <div class="trust-strip">
+            <span>TLS 1.3 + Cert Pin</span>
+            <span>No raw sway command strings</span>
+            <span>Zero <code>unsafe</code> in Rust crates</span>
+            <span>Cross-language conformance vectors</span>
+          </div>
+        </div>
+
+        <aside class="remote-card" aria-label="Interactive swayconnect preview">
+          <div class="remote-top">
+            <div class="remote-host">
+              <strong>desk</strong>
+              <span>192.168.1.200:28414 · swayconnect/1</span>
+            </div>
+            <span id="demo-status-pill" class="pill pill-ok"><span class="dot"></span>TLS 1.3 · live</span>
+          </div>
+
+          <div id="demo-ws-strip" class="ws-strip" role="group" aria-label="Workspaces"></div>
+
+          <div class="map-frame">
+            <div id="demo-map-stage" class="map-stage" aria-label="Workspace layout map"></div>
+          </div>
+
+          <div class="remote-controls">
+            <button id="demo-fullscreen" class="chip-btn" type="button" aria-pressed="false">Fullscreen</button>
+            <button id="demo-float" class="chip-btn" type="button" aria-pressed="false">Float</button>
+            <button id="demo-awake" class="chip-btn" type="button" aria-pressed="false">Keep Awake</button>
+            <button id="demo-panic" class="chip-btn chip-panic" type="button">SIGUSR1 Panic</button>
+          </div>
+
+          <div class="remote-audio">
+            <span>Volume</span>
+            <input id="demo-volume" type="range" min="0" max="100" value="42" aria-label="Simulated desktop volume" />
+            <strong id="demo-volume-label" class="tabular">42%</strong>
+          </div>
+
+          <div class="remote-status">
+            <span id="demo-last-op">state.subscribe · rev 14</span>
+            <span id="demo-focus-label" class="tabular">win #101 (alacritty)</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="features" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-label">Capabilities</span>
+          <h2>One daemon. Full desktop control from phone or terminal.</h2>
+          <p>Every feature is backed by a typed protocol operation, an explicit permission scope, and deterministic tests.</p>
+        </div>
+
+        <div class="cards-grid">
+          <article class="card">
+            <span class="card-badge">desktop · icon.get</span>
+            <h3>Live Layout Mini-Map &amp; App Icons</h3>
+            <p>
+              Streams workspace geometry in basis points alongside sandboxed 128 px PNG app icons rasterized in a
+              resource-limited child process—so you recognize windows at a glance.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">control · destructive</span>
+            <h3>Typed Window &amp; Workspace Actions</h3>
+            <p>
+              Focus workspaces and windows, toggle fullscreen or floating, change container layouts, move across
+              workspaces, toggle scratchpad, or close windows with hold-to-confirm protection.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">audio · media</span>
+            <h3>PipeWire Audio &amp; MPRIS Media</h3>
+            <p>
+              Adjust volume with hardware keys, mute outputs or microphones (<code>audio.capture</code>), switch default
+              devices via <code>pactl</code>, and control MPRIS players over D-Bus via <code>zbus</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">launch · input.text</span>
+            <h3>App Launcher &amp; Remote Keyboard</h3>
+            <p>
+              Launch XDG desktop entries in isolated <code>systemd-run --user --scope</code> units, open
+              <code>fuzzel</code>, and type via Wayland <code>zwp_virtual_keyboard_v1</code> with lock &amp; focus guards.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">idle.inhibit · session.lock</span>
+            <h3>Keep Awake &amp; Screen Lock</h3>
+            <p>
+              Hold a bounded <code>systemd-inhibit</code> idle lock with configurable caps and cooldowns, or trigger
+              your configured screen locker with live <code>/proc</code> lock-state detection.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">swayconnect + Android</span>
+            <h3>Rust CLI &amp; Compose Android Parity</h3>
+            <p>
+              Script everything from the terminal with table or <code>--json</code> output, or drive your desktop from
+              Android 10+ with Jetpack Compose, AndroidKeyStore secret wrapping, and shared conformance vectors.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-label">Security Architecture</span>
+          <h2>Sway IPC is a shell. swayconnect never exposes one.</h2>
+          <p>Built from the ground up with strict trust boundaries, minimal attack surface, and an always-reachable kill switch.</p>
+        </div>
+
+        <div class="arch-flow" aria-label="Architecture pipeline">
+          <div class="arch-node">
+            <strong>1. Client (Android / CLI)</strong>
+            <span>Pins server certificate fingerprint; stores per-device key in AndroidKeyStore or 0600 profile.</span>
+          </div>
+          <div class="arch-node">
+            <strong>2. TLS 1.3 + HMAC Proof</strong>
+            <span><code>swayconnect/1</code> ALPN, no session resumption, 6-digit visual pairing confirmation.</span>
+          </div>
+          <div class="arch-node">
+            <strong>3. Scoped Dispatcher</strong>
+            <span>Enforces per-device scopes, rate buckets, read-only mode, focus/lock guards, and audit log.</span>
+          </div>
+          <div class="arch-node">
+            <strong>4. Typed Backends</strong>
+            <span><code>swayconnect-sway</code> ID-only builder, <code>pactl</code> argv, <code>zbus</code> MPRIS, Wayland vkbd.</span>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          <article class="card">
+            <h3>Loopback by Default</h3>
+            <p>
+              Listens on <code>127.0.0.1:28414</code>. Wildcard binds (<code>0.0.0.0</code>, <code>::</code>) are
+              refused, and any LAN address requires an explicit <code>allow_from</code> CIDR allowlist.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Default-Off Dangerous Scopes</h3>
+            <p>
+              <code>destructive</code> (close windows), <code>audio.capture</code> (mic control), and
+              <code>launch.risky</code> (terminals) are never granted by default—opt in per device by name.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Instant <code>SIGUSR1</code> Panic Switch</h3>
+            <p>
+              Bind <code>pkill -USR1 -x swayconnectd</code> in sway to immediately lock the daemon to
+              <code>read_only</code>, stop keep-awake, close any launcher, and release remote keys.
+            </p>
+          </article>
+        </div>
+
+        <div class="callout">
+          <strong>Honest security note:</strong> The pairing handshake (TLS 1.3 + pinned cert + HMAC-SHA256) was
+          written specifically for swayconnect and has not undergone an independent third-party audit. Never expose
+          port <code>28414</code> to the public internet, and pair only devices you physically control. Read the full
+          threat model in <a href="https://github.com/worxbend/swayconnect/blob/main/SECURITY.md" target="_blank" rel="noreferrer"><u>SECURITY.md</u></a>.
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-label">Quick Start</span>
+          <h2>Up and paired in five steps.</h2>
+          <p>Install the Rust binaries, run the systemd user service, pair locally or over LAN, and bind the panic switch.</p>
+        </div>
+
+        <div class="tabs-shell">
+          <div class="tab-list" role="tablist" aria-label="Quick start steps">
+            <button id="tab-install" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-install">1. Install</button>
+            <button id="tab-systemd" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-systemd">2. Systemd</button>
+            <button id="tab-pair" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-pair">3. Pair</button>
+            <button id="tab-lan" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-lan">4. LAN &amp; Firewall</button>
+            <button id="tab-android" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-android">5. Android APK</button>
+          </div>
+
+          <div id="panel-install" class="tab-panel" role="tabpanel" aria-labelledby="tab-install">
+            <p class="tab-desc">Install <code>swayconnectd</code> and <code>swayconnect</code> from a release package (<code>.deb</code> or tarball with <code>install.sh</code>) or build from source:</p>
+            <pre class="code-block"><button class="copy-btn" type="button">Copy</button><code># Option A: Debian/Ubuntu .deb from GitHub Releases
+sudo apt install ./swayconnect_1.0.0_amd64.deb
+
+# Option B: Portable Linux x86_64 tarball
+tar -xzf swayconnect-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
+./swayconnect-v1.0.0-x86_64-unknown-linux-gnu/install.sh
+
+# Option C: Build from source with Cargo
+cargo install --locked --path crates/swayconnect-daemon
+cargo install --locked --path crates/swayconnect-cli</code></pre>
+          </div>
+
+          <div id="panel-systemd" class="tab-panel" role="tabpanel" aria-labelledby="tab-systemd" hidden>
+            <p class="tab-desc">Run <code>swayconnectd</code> as a persistent user service and bind the <code>SIGUSR1</code> panic switch in <code>~/.config/sway/config</code>:</p>
+            <pre class="code-block"><button class="copy-btn" type="button">Copy</button><code>install -Dm644 packaging/systemd/swayconnectd.service ~/.config/systemd/user/swayconnectd.service
+systemctl --user daemon-reload
+systemctl --user enable --now swayconnectd
+
+# Optional sway config binding:
+# bindsym $mod+Shift+F12 exec pkill -USR1 -x swayconnectd</code></pre>
+          </div>
+
+          <div id="panel-pair" class="tab-panel" role="tabpanel" aria-labelledby="tab-pair" hidden>
+            <p class="tab-desc">Start a pairing window on the desktop, paste the URI into the client on stdin, and verify the 6-digit code:</p>
+            <pre class="code-block"><button class="copy-btn" type="button">Copy</button><code># Terminal 1 (desktop): prints QR code and pairing URI
+swayconnectd pair
+
+# Terminal 2 (CLI client): paste URI on stdin, verify 6-digit code
+swayconnect pair
+swayconnect workspaces</code></pre>
+          </div>
+
+          <div id="panel-lan" class="tab-panel" role="tabpanel" aria-labelledby="tab-lan" hidden>
+            <p class="tab-desc">Configure an explicit LAN address and subnet in <code>~/.config/swayconnect/config.toml</code> and allow TCP <code>28414</code> in your firewall:</p>
+            <pre class="code-block"><button class="copy-btn" type="button">Copy</button><code># ~/.config/swayconnect/config.toml
+listen = ["127.0.0.1:28414", "192.168.1.200:28414"]
+allow_from = ["192.168.1.0/24"]
+
+# Open port on host firewall (UFW example):
+sudo ufw allow from 192.168.1.0/24 to 192.168.1.200 port 28414 proto tcp
+systemctl --user restart swayconnectd</code></pre>
+          </div>
+
+          <div id="panel-android" class="tab-panel" role="tabpanel" aria-labelledby="tab-android" hidden>
+            <p class="tab-desc">Download the signed APK from GitHub Releases (or import <code>obtainium.json</code> into Obtainium for automatic updates), verify its SHA-256 hash, and pair:</p>
+            <pre class="code-block"><button class="copy-btn" type="button">Copy</button><code># Verify against the release checksum manifest:
+sha256sum -c --ignore-missing SHA256SUMS.txt
+
+# Start pairing and scan the QR code or paste the URI:
+swayconnectd pair</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cli" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-label">Command Line Reference</span>
+          <h2>Scriptable, strict, and JSON-ready.</h2>
+          <p>Every list command supports <code>--json</code> for newline-delimited JSON. Exit codes cleanly distinguish refusals, usage errors, and connection issues.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Area</th>
+                <th>Commands</th>
+                <th>Scope</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Desktop State</td>
+                <td><code>swayconnect info</code> · <code>workspaces</code> · <code>windows</code> · <code>layout</code> · <code>watch</code></td>
+                <td><code>state.read</code>, <code>state.titles</code></td>
+              </tr>
+              <tr>
+                <td>Window Control</td>
+                <td><code>workspace 2</code> · <code>focus &lt;id&gt;</code> · <code>fullscreen &lt;id&gt; on</code> · <code>move &lt;id&gt; 3</code> · <code>float &lt;id&gt; on</code></td>
+                <td><code>control</code></td>
+              </tr>
+              <tr>
+                <td>Close Window</td>
+                <td><code>swayconnect close &lt;id&gt; --yes</code></td>
+                <td><code>destructive</code> (opt-in)</td>
+              </tr>
+              <tr>
+                <td>Power &amp; Lock</td>
+                <td><code>swayconnect awake on --for 90m</code> · <code>awake off</code> · <code>lock</code></td>
+                <td><code>idle.inhibit</code>, <code>control</code></td>
+              </tr>
+              <tr>
+                <td>Audio &amp; Media</td>
+                <td><code>audio devices</code> · <code>volume 30</code> · <code>mute on</code> · <code>media players</code> · <code>play</code></td>
+                <td><code>audio</code>, <code>media</code>, <code>audio.capture</code></td>
+              </tr>
+              <tr>
+                <td>Apps &amp; Input</td>
+                <td><code>apps</code> · <code>launch firefox</code> · <code>launcher open</code> · <code>type --window &lt;id&gt;</code> · <code>key</code></td>
+                <td><code>launch</code>, <code>input.text</code>, <code>input.keys</code></td>
+              </tr>
+              <tr>
+                <td>Daemon Admin</td>
+                <td><code>swayconnectd pair</code> · <code>devices</code> · <code>devices deny</code> · <code>revoke</code> · <code>audit</code></td>
+                <td>Local user only</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-label">Documentation &amp; Specifications</span>
+          <h2>Everything specified, tested, and open source.</h2>
+          <p>Read the normative wire protocol, architecture and threat model, Android UX spec, and operations playbook directly in the repository.</p>
+        </div>
+
+        <div class="docs-grid">
+          <a class="doc-link" href="https://github.com/worxbend/swayconnect/blob/main/docs/OPERATIONS.md" target="_blank" rel="noreferrer">
+            <strong>Operations Guide →</strong>
+            <span>Systemd user unit, UFW/nftables/firewalld rules, scope recipes, and troubleshooting.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/worxbend/swayconnect/blob/main/docs/PROTOCOL.md" target="_blank" rel="noreferrer">
+            <strong>Protocol v1 Spec →</strong>
+            <span>Normative wire contract, framing, handshake proofs, topics, and conformance vectors.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/worxbend/swayconnect/blob/main/docs/DESIGN.md" target="_blank" rel="noreferrer">
+            <strong>Design &amp; Threat Model →</strong>
+            <span>Architecture, security boundaries, sandboxing, and implementation decisions.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/worxbend/swayconnect/blob/main/docs/UX.md" target="_blank" rel="noreferrer">
+            <strong>Android UX Spec →</strong>
+            <span>Color tokens, tiling mini-map geometry, motion curves, haptics, and accessibility.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/worxbend/swayconnect/blob/main/SECURITY.md" target="_blank" rel="noreferrer">
+            <strong>Security Policy →</strong>
+            <span>Scope tiers, caveats, panic switch, and private vulnerability disclosure.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/worxbend/swayconnect/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">
+            <strong>Changelog →</strong>
+            <span>Release history and verified changes from v0.1.0 through v1.0.0.</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span><strong>swayconnect</strong> · MIT Licensed · Built in Rust &amp; Kotlin for sway Wayland</span>
+      <div class="footer-links">
+        <a href="https://github.com/worxbend/swayconnect" target="_blank" rel="noreferrer">Repository</a>
+        <a href="https://github.com/worxbend/swayconnect/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a href="https://github.com/worxbend/swayconnect/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer">Contributing</a>
+        <a href="https://github.com/worxbend/swayconnect/security/advisories" target="_blank" rel="noreferrer">Security</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

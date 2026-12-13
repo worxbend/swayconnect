@@ -1,4 +1,4 @@
-//! Launching against the real programs (`docs/M2C_PLAN.md` 4, slice R4): a read-write daemon
+//! Launching against the real programs: a read-write daemon
 //! in this process indexes the desktop entries of `tests/fixtures/real-launch` and starts
 //! them with the real `systemd-run --user --scope` (owner decision D1). The test entry runs
 //! foot in the headless sway of a `RealSession`. Every other program is `fake-proc`. Runs

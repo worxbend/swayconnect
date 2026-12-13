@@ -1,21 +1,21 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::json;
-use swayconnect_protocol::{Key, Modifier};
+use swayconnect_protocol::{Key, Modifier, Scope};
 use swayconnect_sway::SwayTarget;
 use swayconnect_testkit::{FakeSway, TestDirs};
 
 use super::fake::{FakeKeyboard, Recorded};
-use super::guard::LAUNCHER_GRAB_WAIT;
 use super::*;
-use crate::apps::{Launcher, OpenLauncher};
+use crate::apps::OpenLauncher;
 use crate::lockstate::{ProcScanner, SessionConfig, add_fake_process};
 use crate::notify::NotifyConfig;
 use crate::proc::fake::FakeRunner;
-use crate::proc::{Exit, ExitProbe, ProgramArgv};
+use crate::proc::{Exit, ExitProbe};
 
 pub(super) const UID: u32 = 1000;
 pub(super) const WORKSPACE: u64 = 3;
@@ -130,9 +130,30 @@ impl Scene {
     }
 }
 
+/// The owner's side of the device's pairing: revoke and scope changes. Grants
+/// `input.text` and `input.keys` at first.
+pub(super) struct Owner {
+    pub(super) revoked: watch::Sender<bool>,
+    pub(super) scopes: watch::Sender<BTreeSet<Scope>>,
+}
+
+impl Owner {
+    fn new() -> Owner {
+        Owner {
+            revoked: watch::channel(false).0,
+            scopes: watch::channel(BTreeSet::from([Scope::InputText, Scope::InputKeys])).0,
+        }
+    }
+
+    pub(super) fn grants(&self) -> Grants {
+        Grants::new(self.revoked.subscribe(), Some(self.scopes.subscribe()))
+    }
+}
+
 /// A service on fakes: [`FakeKeyboard`], the [`Scene`] and a fake notify-send.
 pub(super) struct Rig {
     _dirs: TestDirs,
+    pub(super) owner: Arc<Owner>,
     pub(super) scene: Scene,
     pub(super) keyboard: FakeKeyboard,
     pub(super) runner: FakeRunner,
@@ -145,7 +166,7 @@ impl Rig {
         Rig::with_launcher(launcher, view)
     }
 
-    fn with_launcher(
+    pub(super) fn with_launcher(
         launcher: watch::Sender<Option<OpenLauncher>>,
         view: watch::Receiver<Option<OpenLauncher>>,
     ) -> Rig {
@@ -167,6 +188,7 @@ impl Rig {
         );
         Rig {
             _dirs: dirs,
+            owner: Arc::new(Owner::new()),
             scene: Scene {
                 sway,
                 proc_root,
@@ -179,6 +201,11 @@ impl Rig {
         }
     }
 
+    /// A connection of `device` under the [`Owner`]'s grants.
+    pub(super) fn connection(&self, device: DeviceId) -> InputConnection {
+        self.service.connection(device, self.owner.grants())
+    }
+
     pub(super) fn notices(&self) -> usize {
         self.runner
             .argvs()
@@ -188,11 +215,11 @@ impl Rig {
     }
 }
 
-fn text(text: &str) -> InputText {
+pub(super) fn text(text: &str) -> InputText {
     InputText::parse(text).expect("valid text")
 }
 
-fn press(key: &str, modifiers: Vec<Modifier>, repeat: u8) -> KeyPress {
+pub(super) fn press(key: &str, modifiers: Vec<Modifier>, repeat: u8) -> KeyPress {
     KeyPress::new(Key::from_wire(key).expect("key"), modifiers, repeat).expect("press")
 }
 
@@ -201,9 +228,9 @@ const WINDOW: InputTarget = InputTarget::Window(42);
 #[tokio::test]
 async fn text_goes_in_parts_of_sixteen_and_keys_are_released_after() {
     let rig = Rig::new();
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     let result = input
-        .type_text(WINDOW, &text("git status --short"))
+        .type_text(input.epoch(), WINDOW, &text("git status --short"))
         .await
         .expect("typed");
     assert_eq!(result.delivered_chars, 18);
@@ -224,9 +251,9 @@ async fn focus_moved_without_an_event_stops_the_second_part() {
     let sway = Arc::clone(&rig.scene.sway);
     rig.keyboard
         .after_delivery(move |_| sway.focus_without_event(24));
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     let error = input
-        .type_text(WINDOW, &text("bbbbbbbbbbbbbbbbbbbb"))
+        .type_text(input.epoch(), WINDOW, &text("bbbbbbbbbbbbbbbbbbbb"))
         .await
         .expect_err("focus moved");
     assert_eq!(
@@ -243,7 +270,7 @@ async fn focus_moved_without_an_event_stops_the_second_part() {
 #[tokio::test]
 async fn checks_refuse_in_order_locked_launcher_grab_focus() {
     let rig = Rig::new();
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     let refusal = |delivered_chars| InputRefusal::Locked { delivered_chars };
     rig.scene.set_locked(Some(true));
     rig.scene.set_grab(Grab::Other);
@@ -251,32 +278,32 @@ async fn checks_refuse_in_order_locked_launcher_grab_focus() {
     let launcher = InputTarget::Launcher;
     let a = text("a");
     assert_eq!(
-        input.type_text(launcher, &a).await,
+        input.type_text(input.epoch(), launcher, &a).await,
         Err(InputError::Refused(refusal(0)))
     );
     rig.scene.set_locked(None);
     assert_eq!(
-        input.type_text(launcher, &a).await,
+        input.type_text(input.epoch(), launcher, &a).await,
         Err(InputError::Refused(refusal(0)))
     );
     rig.scene.set_locked(Some(false));
     rig.scene.set_grab(Grab::Other);
     assert_eq!(
-        input.type_text(launcher, &a).await,
+        input.type_text(input.epoch(), launcher, &a).await,
         Err(InputError::Refused(InputRefusal::LauncherClosed {
             delivered_chars: 0
         }))
     );
     rig.scene.set_launcher(Some((this_device(), Some(42))));
     assert_eq!(
-        input.type_text(launcher, &a).await,
+        input.type_text(input.epoch(), launcher, &a).await,
         Err(InputError::Refused(InputRefusal::KeyboardGrabbed {
             delivered_chars: 0
         }))
     );
     rig.scene.set_grab(Grab::Launcher);
     assert_eq!(
-        input.type_text(launcher, &a).await,
+        input.type_text(input.epoch(), launcher, &a).await,
         Err(InputError::Refused(InputRefusal::FocusChanged {
             delivered_chars: 0,
             focused_window_id: Some(41),
@@ -284,7 +311,7 @@ async fn checks_refuse_in_order_locked_launcher_grab_focus() {
     );
     rig.scene.focus(Some(42));
     assert_eq!(
-        input.type_text(launcher, &a).await,
+        input.type_text(input.epoch(), launcher, &a).await,
         Err(InputError::Refused(InputRefusal::FocusChanged {
             delivered_chars: 0,
             focused_window_id: Some(42),
@@ -293,11 +320,11 @@ async fn checks_refuse_in_order_locked_launcher_grab_focus() {
     );
     rig.scene.hold_keyboard_in_launcher(42);
     assert_eq!(
-        input.type_text(launcher, &a).await,
+        input.type_text(input.epoch(), launcher, &a).await,
         Ok(InputTextResult { delivered_chars: 1 })
     );
     assert_eq!(
-        input.type_text(WINDOW, &a).await,
+        input.type_text(input.epoch(), WINDOW, &a).await,
         Err(InputError::Refused(InputRefusal::KeyboardGrabbed {
             delivered_chars: 0
         })),
@@ -307,90 +334,11 @@ async fn checks_refuse_in_order_locked_launcher_grab_focus() {
 }
 
 #[tokio::test]
-async fn an_ended_launcher_child_is_closed_before_its_view_clears() {
-    let rig = Rig::new();
-    let input = rig.service.connection(this_device());
-    let a = text("a");
-    rig.scene.set_launcher(Some((this_device(), Some(42))));
-    rig.scene.set_grab(Grab::Launcher);
-    rig.scene.hold_keyboard_in_launcher(42);
-    assert_eq!(
-        input.type_text(InputTarget::Launcher, &a).await,
-        Ok(InputTextResult { delivered_chars: 1 })
-    );
-    rig.scene.end_launcher_child();
-    assert_eq!(
-        input.type_text(InputTarget::Launcher, &a).await,
-        Err(InputError::Refused(InputRefusal::LauncherClosed {
-            delivered_chars: 0
-        })),
-        "focus is still on the window recorded at open, so only the exit tells"
-    );
-    assert_eq!(rig.keyboard.typed_parts(), ["a"]);
-}
-
-/// `launcher.open` answers before fuzzel maps its layer surface: a part sent at once waits
-/// until the launcher holds the keyboard, and goes nowhere before.
-#[tokio::test]
-async fn a_launcher_part_waits_until_the_launcher_holds_the_keyboard() {
-    let rig = Rig::new();
-    let input = rig.service.connection(this_device());
-    rig.scene.set_launcher(Some((this_device(), Some(42))));
-    rig.scene.set_grab(Grab::Launcher);
-    rig.scene.focus(Some(42));
-    let scene = rig.scene.clone();
-    let mapped = tokio::spawn(async move {
-        tokio::time::sleep(LAUNCHER_GRAB_WAIT / 4).await;
-        scene.hold_keyboard_in_launcher(42);
-    });
-
-    let typed = input.type_text(InputTarget::Launcher, &text("a")).await;
-
-    mapped.await.expect("the launcher mapped");
-    assert_eq!(typed, Ok(InputTextResult { delivered_chars: 1 }));
-    assert_eq!(rig.keyboard.typed_parts(), ["a"]);
-}
-
-#[tokio::test]
-async fn the_launcher_target_is_only_for_its_holder_while_the_child_lives() {
-    let launcher_runner = FakeRunner::default();
-    let argv = ProgramArgv::try_from(vec!["/fake/fuzzel".to_owned()]).expect("argv");
-    let launcher = Launcher::new(argv, Arc::new(launcher_runner.clone()));
-    let rig = Rig::with_launcher(watch::channel(None).0, launcher.view());
-    launcher.open(&this_device(), Some(42)).expect("opened");
-    let pid = launcher.view().borrow().as_ref().expect("open").pid;
-    rig.scene.set_process(pid, "fuzzel", true);
-    rig.scene.hold_keyboard_in_launcher(42);
-
-    let other = rig.service.connection(other_device());
-    let closed: Result<(), InputError> = Err(InputError::Refused(InputRefusal::LauncherClosed {
-        delivered_chars: 0,
-    }));
-    assert_eq!(
-        other
-            .press_key(InputTarget::Launcher, &press("Return", Vec::new(), 1))
-            .await,
-        closed
-    );
-    let mine = rig.service.connection(this_device());
-    let escape = press("Escape", Vec::new(), 1);
-    mine.press_key(InputTarget::Launcher, &escape)
-        .await
-        .expect("holder types into its launcher");
-
-    launcher_runner.end_child(0, Exit::Code(0));
-    let mut view = launcher.view();
-    view.wait_for(Option::is_none).await.expect("view");
-    rig.scene.set_process(pid, "fuzzel", false);
-    assert_eq!(mine.press_key(InputTarget::Launcher, &escape).await, closed);
-}
-
-#[tokio::test]
 async fn a_key_press_sets_modifiers_around_its_repeats() {
     let rig = Rig::new();
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     input
-        .press_key(WINDOW, &press("t", vec![Modifier::Ctrl], 2))
+        .press_key(input.epoch(), WINDOW, &press("t", vec![Modifier::Ctrl], 2))
         .await
         .expect("pressed");
     let deliveries = rig.keyboard.deliveries();
@@ -407,7 +355,7 @@ async fn a_key_press_sets_modifiers_around_its_repeats() {
 #[tokio::test]
 async fn keys_are_released_on_disconnect_and_on_a_dropped_request() {
     let rig = Rig::new();
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     drop(input);
     assert_eq!(rig.keyboard.log(), [Recorded::ReleaseAll]);
 
@@ -415,9 +363,9 @@ async fn keys_are_released_on_disconnect_and_on_a_dropped_request() {
     let sway = Arc::clone(&rig.scene.sway);
     // The second focus read never gets an answer, so the request hangs there.
     rig.keyboard.after_delivery(move |_| sway.stop_answering());
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     let long_text = text("cccccccccccccccccccc");
-    let typing = input.type_text(WINDOW, &long_text);
+    let typing = input.type_text(input.epoch(), WINDOW, &long_text);
     assert!(
         tokio::time::timeout(Duration::from_millis(200), typing)
             .await
@@ -433,14 +381,21 @@ async fn keys_are_released_on_disconnect_and_on_a_dropped_request() {
 async fn a_keyboard_failure_is_backend_unavailable_and_still_releases() {
     let rig = Rig::new();
     rig.keyboard.fail_next(SinkError::NoDisplay);
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     let error = input
-        .type_text(WINDOW, &text("x"))
+        .type_text(input.epoch(), WINDOW, &text("x"))
         .await
         .expect_err("fails");
     assert_eq!(error, InputError::BackendUnavailable);
     assert_eq!(error.error_body().code, ErrorCode::BackendUnavailable);
     assert_eq!(rig.keyboard.log(), [Recorded::ReleaseAll]);
+    assert_eq!(
+        *rig.service.view().borrow(),
+        None,
+        "a failed delivery arms nothing"
+    );
+    tokio::task::yield_now().await;
+    assert_eq!(rig.notices(), 0);
 }
 
 #[tokio::test]
@@ -451,83 +406,15 @@ async fn an_unreachable_sway_refuses_input() {
         scene,
         keyboard,
         service,
+        owner,
         ..
     } = rig;
     drop(scene);
-    let input = service.connection(this_device());
+    let input = service.connection(this_device(), owner.grants());
     let error = input
-        .type_text(WINDOW, &text("x"))
+        .type_text(input.epoch(), WINDOW, &text("x"))
         .await
         .expect_err("no sway");
     assert_eq!(error, InputError::SwayUnavailable);
     assert!(keyboard.deliveries().is_empty());
-}
-
-#[tokio::test]
-async fn the_first_delivered_input_arms_a_session_with_one_notice() {
-    let rig = Rig::new();
-    let view = rig.service.view();
-    let input = rig.service.connection(this_device());
-    rig.scene.set_locked(Some(true));
-    let _ = input.type_text(WINDOW, &text("a")).await;
-    assert_eq!(*view.borrow(), None, "a refused request arms nothing");
-
-    rig.scene.set_locked(Some(false));
-    input.type_text(WINDOW, &text("a")).await.expect("typed");
-    input
-        .press_key(WINDOW, &press("Return", Vec::new(), 1))
-        .await
-        .expect("pressed");
-    assert_eq!(*view.borrow(), Some(this_device()));
-    tokio::task::yield_now().await;
-    assert_eq!(rig.notices(), 1);
-    assert_eq!(
-        rig.runner.argvs()[0].last().map(String::as_str),
-        Some("Remote keyboard active (device AQEB)")
-    );
-
-    drop(input);
-    assert_eq!(*view.borrow(), None, "disconnect ends the session");
-}
-
-#[tokio::test]
-async fn the_panic_switch_stops_input_and_ends_sessions() {
-    let rig = Rig::new();
-    let service = rig.service.clone();
-    rig.keyboard.after_delivery(move |_| service.abort());
-    let input = rig.service.connection(this_device());
-    let error = input
-        .type_text(WINDOW, &text("dddddddddddddddddddd"))
-        .await
-        .expect_err("aborted");
-    assert_eq!(error, InputError::Aborted);
-    assert_eq!(rig.keyboard.typed_parts(), ["dddddddddddddddd"]);
-    assert_eq!(*rig.service.view().borrow(), None);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_session_ends_after_ten_idle_minutes() {
-    let sessions = Sessions::default();
-    let view = sessions.view();
-    let (first, second) = (sessions.next_id(), sessions.next_id());
-    assert!(sessions.touch(first, &this_device()));
-    sessions.spawn_expiry(first);
-    tokio::time::advance(Duration::from_secs(60)).await;
-    assert!(sessions.touch(second, &other_device()));
-    sessions.spawn_expiry(second);
-    tokio::time::advance(Duration::from_secs(1)).await;
-    assert!(
-        !sessions.touch(first, &this_device()),
-        "input refreshes the session"
-    );
-    assert_eq!(
-        *view.borrow(),
-        Some(this_device()),
-        "the newest input holds it"
-    );
-
-    tokio::time::sleep(SESSION_IDLE - Duration::from_secs(1)).await;
-    assert_eq!(*view.borrow(), Some(this_device()));
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    assert_eq!(*view.borrow(), None, "both sessions idled out");
 }

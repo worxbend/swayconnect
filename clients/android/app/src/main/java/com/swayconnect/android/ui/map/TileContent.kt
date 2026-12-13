@@ -266,7 +266,7 @@ private fun SmallContent(look: TileLook) {
         if (look.pending) {
             CircularProgressIndicator(Modifier.size(SPINNER_SIZE), color = LocalContentColor.current, strokeWidth = 2.dp)
         } else {
-            AppIcon(appId = look.window.appId, iconHash = look.window.icon, size = 16.dp)
+            AppIcon(appId = look.window.appId, iconHash = look.window.icon.orNull(), size = 16.dp)
         }
     }
 }
@@ -278,7 +278,7 @@ private fun SmallContent(look: TileLook) {
 @Composable
 private fun IconOnDisc(window: Window, iconSize: Dp) {
     Box(Modifier.size(maxOf(iconSize, 32.dp)), contentAlignment = Alignment.Center) {
-        AppIcon(appId = window.appId, iconHash = window.icon, size = iconSize, monogramDisc = MaterialTheme.colorScheme.surface)
+        AppIcon(appId = window.appId, iconHash = window.icon.orNull(), size = iconSize, monogramDisc = MaterialTheme.colorScheme.surface)
     }
 }
 
@@ -337,7 +337,7 @@ internal fun GroupStrip(group: PlacedGroup, windows: Map<Long, Window>, modifier
                     val fill = if (shown) Modifier.background(scheme.surface) else Modifier
                     Box(Modifier.weight(1f).fillMaxHeight().then(fill).then(segment(index)), contentAlignment = Alignment.Center) {
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            ids.take(2).forEach { id -> windows[id]?.let { AppIcon(it.appId, it.icon, size = 16.dp) } }
+                            ids.take(2).forEach { id -> windows[id]?.let { AppIcon(it.appId, it.icon.orNull(), size = 16.dp) } }
                         }
                         if (shown) {
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(scheme.primary))

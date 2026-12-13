@@ -6,7 +6,7 @@
 use swayconnect_protocol::ops::{ContainerLayout, WorkspaceTarget};
 use swayconnect_protocol::text::replace_unsafe;
 use swayconnect_protocol::{Desktop, Workspace};
-use swayconnect_sway::{Command, LayoutKind, WorkspaceNumber};
+use swayconnect_sway::{Command, LayoutKind, WorkspaceNumber, workspace_name_matches};
 
 use crate::sway_handle::{Action, ActionError};
 
@@ -14,6 +14,9 @@ use crate::sway_handle::{Action, ActionError};
 const MAX_SWAY_ERROR_SCALARS: usize = 200;
 const NO_ERROR_TEXT: &str = "sway refused the command";
 const NOT_A_COMMAND_RESULT: &str = "sway's reply is not a command result";
+/// A floating-group refusal goes out as `sway_error`, the code it had as sway text. These
+/// are the daemon's own words.
+const FLOATING_GROUP: &str = "command would change other windows in the floating group";
 
 /// Steps 7 and 8 of `docs/PROTOCOL.md` 10.2: sway online, target in `desktop`, target
 /// addressable.
@@ -22,8 +25,13 @@ pub(crate) fn command_for(action: Action, desktop: &Desktop) -> Result<Command, 
         return Err(ActionError::SwayUnavailable);
     }
     match action {
-        Action::FocusWorkspaceNumber(number) => focus_workspace(u32::from(number)),
-        Action::FocusWorkspaceId(id) => focus_workspace(unshared_number(id, &desktop.workspaces)?),
+        Action::FocusWorkspaceNumber(number) => {
+            focus_workspace(u32::from(number), &desktop.workspaces)
+        }
+        Action::FocusWorkspaceId(id) => {
+            let number = unshared_number(id, &desktop.workspaces)?;
+            focus_workspace(number, &desktop.workspaces)
+        }
         Action::FocusWindow(id) => Ok(Command::FocusWindow {
             con_id: window_id(id, desktop)?,
         }),
@@ -45,7 +53,7 @@ pub(crate) fn command_for(action: Action, desktop: &Desktop) -> Result<Command, 
                 WorkspaceTarget::Number(number) => u32::from(number),
                 WorkspaceTarget::Id(id) => unshared_number(id, &desktop.workspaces)?,
             };
-            let number = workspace_number(number)?;
+            let number = usable_number(number, &desktop.workspaces)?;
             Ok(Command::MoveToWorkspace { con_id, number })
         }
         Action::Floating {
@@ -104,6 +112,9 @@ pub(crate) fn failure(error: &swayconnect_sway::Error) -> ActionError {
             ActionError::SwayError(NO_ERROR_TEXT.to_owned())
         }
         Error::CommandFailed(text) => ActionError::SwayError(sendable(text)),
+        Error::UnsupportedTarget => ActionError::UnsupportedTarget,
+        Error::NotFound => ActionError::NotFound,
+        Error::FloatingGroup => ActionError::SwayError(FLOATING_GROUP.to_owned()),
         // The reply text is not passed on: it is not what sway documents.
         Error::Json(_) => ActionError::SwayError(NOT_A_COMMAND_RESULT.to_owned()),
         Error::Timeout => ActionError::Timeout,
@@ -125,8 +136,8 @@ fn sendable(sway_text: &str) -> String {
         .collect()
 }
 
-fn focus_workspace(number: u32) -> Result<Command, ActionError> {
-    workspace_number(number).map(Command::FocusWorkspace)
+fn focus_workspace(number: u32, workspaces: &[Workspace]) -> Result<Command, ActionError> {
+    usable_number(number, workspaces).map(Command::FocusWorkspace)
 }
 
 fn workspace_number(number: u32) -> Result<WorkspaceNumber, ActionError> {
@@ -134,6 +145,23 @@ fn workspace_number(number: u32) -> Result<WorkspaceNumber, ActionError> {
         .ok()
         .and_then(WorkspaceNumber::new)
         .ok_or(ActionError::UnsupportedTarget)
+}
+
+/// A command carries this canonical decimal and never a name. Sway matches that token
+/// against the name's leading digits and creates a workspace on a miss, so a name such
+/// as `01` (published as 1) is not usable. No workspace with the number is fine: the
+/// protocol creates one.
+fn usable_number(number: u32, workspaces: &[Workspace]) -> Result<WorkspaceNumber, ActionError> {
+    let command_number = workspace_number(number)?;
+    let every_name_spells_it = workspaces
+        .iter()
+        .filter(|workspace| workspace.number == Some(number))
+        .all(|workspace| workspace_name_matches(command_number, &workspace.name));
+    if every_name_spells_it {
+        Ok(command_number)
+    } else {
+        Err(ActionError::UnsupportedTarget)
+    }
 }
 
 /// The number of the workspace with `id`, if no other workspace has it. A command names a
@@ -174,5 +202,8 @@ fn scratchpad_id(id: u64, desktop: &Desktop) -> Result<u64, ActionError> {
     }
 }
 
+#[cfg(test)]
+#[path = "actions/failure_tests.rs"]
+mod failure_tests;
 #[cfg(test)]
 mod tests;

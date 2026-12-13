@@ -14,9 +14,9 @@ android {
         minSdk = 29
         // 36, not 37: targeting 37 needs the runtime permission ACCESS_LOCAL_NETWORK (docs/DESIGN.md 8.1).
         targetSdk = 36
-        // The release workflow passes the tag: -PversionName=0.2.0 -PversionCode=<run number>.
+        // The release workflow passes the tag: -PversionName=1.0.0 -PversionCode=<run number>.
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = (findProperty("versionName") as String?) ?: "0.1.0"
+        versionName = (findProperty("versionName") as String?) ?: "1.0.0"
     }
 
     // Release signing comes only from the environment (CI secrets or a local release.env).
@@ -44,6 +44,12 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    lint {
+        warningsAsErrors = true
+        abortOnError = true
     }
 
     compileOptions {
@@ -55,6 +61,7 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        allWarningsAsErrors.set(true)
     }
 }
 
@@ -64,6 +71,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
 
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

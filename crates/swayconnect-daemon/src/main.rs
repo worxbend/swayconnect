@@ -76,7 +76,11 @@ enum Command {
         change: Option<DevicesChange>,
     },
     /// Delete a device and drop its sessions
-    Revoke { device_id: String },
+    Revoke {
+        /// The full device id (see `swayconnectd devices`)
+        #[arg(allow_hyphen_values = true)]
+        device_id: String,
+    },
     /// Print the newest lines of the audit log
     Audit {
         /// How many lines
@@ -96,6 +100,7 @@ enum DevicesChange {
 #[derive(clap::Args)]
 struct ScopeArgs {
     /// The first characters of the device id, at least 4 (see `swayconnectd devices`)
+    #[arg(allow_hyphen_values = true)]
     prefix: String,
     /// Scope names, for example `state.titles`
     #[arg(required = true, value_parser = parse_scope)]

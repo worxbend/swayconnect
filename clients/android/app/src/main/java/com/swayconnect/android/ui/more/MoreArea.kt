@@ -36,9 +36,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.swayconnect.android.R
-import com.swayconnect.android.ui.MainViewModel
+import com.swayconnect.android.ui.audio.AudioMediaController
 import com.swayconnect.android.ui.common.StateLine
+import com.swayconnect.android.ui.desktop.DesktopNavigator
+import com.swayconnect.android.ui.launch.LaunchController
+import com.swayconnect.android.ui.shell.ShellNavigator
 import com.swayconnect.android.ui.state.DriveMode
 import com.swayconnect.android.ui.state.ServerSummary
 import com.swayconnect.android.ui.state.ServerTarget
@@ -51,11 +55,21 @@ import com.swayconnect.protocol.Op
 import com.swayconnect.protocol.OpAvailability
 
 /**
- * The More area (docs/UX.md 10.1): quick-settings tiles in two columns, keep awake first, then the computer.
- * The settings rows wait for a settings store.
+ * The More area (docs/UX.md 10.1): quick-settings tiles in two columns, keep awake first,
+ * then the paired computer card and local phone preferences.
  */
 @Composable
-fun MoreArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingValues) {
+internal fun MoreArea(
+    state: UiState,
+    more: MoreController,
+    navigator: DesktopNavigator,
+    audio: AudioMediaController,
+    launcher: LaunchController,
+    shell: ShellNavigator,
+    preferences: PreferencesController,
+    contentPadding: PaddingValues,
+) {
+    val settings by preferences.settings.collectAsStateWithLifecycle()
     val haptics = LocalHaptics.current
     // A tap in the cooldown sends nothing: the line is the phone's own (UX 10.2), shown while the cooldown lasts.
     var cooldownTapped by remember { mutableStateOf(false) }
@@ -65,11 +79,11 @@ fun MoreArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingVa
     val onKeepAwake: (KeepAwakeAction) -> Unit = { action ->
         cooldownTapped = action is KeepAwakeAction.Refuse
         when (action) {
-            KeepAwakeAction.TurnOn -> viewModel.keepAwakeOn()
-            KeepAwakeAction.TurnOff -> viewModel.keepAwakeOff()
-            KeepAwakeAction.ChooseDuration -> viewModel.openSheet(Sheet.KeepAwakeDuration)
+            KeepAwakeAction.TurnOn -> more.keepAwakeOn()
+            KeepAwakeAction.TurnOff -> more.keepAwakeOff()
+            KeepAwakeAction.ChooseDuration -> shell.openSheet(Sheet.KeepAwakeDuration)
             is KeepAwakeAction.Refuse -> haptics.perform(SwayHaptic.Reject)
-            is KeepAwakeAction.ShowLocked -> viewModel.openSheet(Sheet.Locked(action.scope))
+            is KeepAwakeAction.ShowLocked -> shell.openSheet(Sheet.Locked(action.scope))
             KeepAwakeAction.None -> Unit
         }
     }
@@ -77,7 +91,7 @@ fun MoreArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingVa
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding).padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TileGrid(quickTiles(state, viewModel, keepAwake, onKeepAwake))
+        TileGrid(quickTiles(state, more, navigator, audio, launcher, shell, keepAwake, onKeepAwake))
         val cooldown = (keepAwake?.face as? KeepAwakeFace.Cooldown)?.takeIf { cooldownTapped }
         for (line in stateLines(state, cooldown)) StateLine(line, announce = line == state.notice)
         Text(
@@ -85,7 +99,13 @@ fun MoreArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingVa
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 8.dp).semantics { heading() },
         )
-        ComputerCard(state.server) { viewModel.openSheet(Sheet.Computer) }
+        ComputerCard(state.server) { shell.openSheet(Sheet.Computer) }
+        PreferencesSection(
+            settings = settings,
+            onThemeMode = preferences::setThemeMode,
+            onHapticLevel = preferences::setHapticLevel,
+            onReduceMotion = preferences::setReduceMotion,
+        )
     }
     MoreHaptics(state)
 }
@@ -94,24 +114,24 @@ private typealias Tile = @Composable (Modifier) -> Unit
 
 /** The tiles in the order of UX 10.1; a tile whose op the server does not offer is left out. */
 @Composable
-private fun quickTiles(state: UiState, viewModel: MainViewModel, keepAwake: KeepAwakeTile?, onKeepAwake: (KeepAwakeAction) -> Unit): List<Tile> {
+private fun quickTiles(state: UiState, more: MoreController, navigator: DesktopNavigator, audio: AudioMediaController, launcher: LaunchController, shell: ShellNavigator, keepAwake: KeepAwakeTile?, onKeepAwake: (KeepAwakeAction) -> Unit): List<Tile> {
     val granted = state.granted ?: return emptyList()
-    val onLocked = { scope: String -> viewModel.openSheet(Sheet.Locked(scope)) }
+    val onLocked = { scope: String -> shell.openSheet(Sheet.Locked(scope)) }
     fun gate(op: String, opensSheet: Boolean = false, onAvailable: () -> Unit): GatedTile? =
         granted.availabilityOf(op).takeIf { it != OpAvailability.Unsupported }?.let { GatedTile(it, onAvailable, onLocked, opensSheet) }
 
     val stale = !state.desktopLive
     val driving = state.drive == DriveMode.Drive
-    val drive = gate(Op.WORKSPACE_FOCUS) { viewModel.setDriveMode(if (driving) DriveMode.Browse else DriveMode.Drive) }
-    val scratchpad = gate(Op.SCRATCHPAD_SHOW, opensSheet = true) { viewModel.openSheet(Sheet.Scratchpad) }
-    val lock = gate(Op.SESSION_LOCK, onAvailable = viewModel::lockComputer)
+    val drive = gate(Op.WORKSPACE_FOCUS) { navigator.setDriveMode(if (driving) DriveMode.Browse else DriveMode.Drive) }
+    val scratchpad = gate(Op.SCRATCHPAD_SHOW, opensSheet = true) { shell.openSheet(Sheet.Scratchpad) }
+    val lock = gate(Op.SESSION_LOCK, onAvailable = more::lockComputer)
     val hidden = state.desktop?.scratchpad?.size
     return listOfNotNull(
         keepAwake?.let { tile -> { modifier: Modifier -> KeepAwakeQuickTile(tile, onKeepAwake, modifier) } },
-        micTile(state)?.let { tile -> { modifier: Modifier -> MicQuickTile(tile, viewModel::setMuted, onLocked, modifier) } },
+        micTile(state)?.let { tile -> { modifier: Modifier -> MicQuickTile(tile, audio::setMuted, onLocked, modifier) } },
         drive?.let { gated -> { modifier: Modifier -> DriveQuickTile(gated, driving, modifier) } },
         scratchpad?.let { gated -> { modifier: Modifier -> ScratchpadQuickTile(gated, hidden, stale, modifier) } },
-        launcherTile(state)?.let { tile -> { modifier: Modifier -> LauncherQuickTile(tile, viewModel::openComputerLauncher, onLocked, modifier) } },
+        launcherTile(state)?.let { tile -> { modifier: Modifier -> LauncherQuickTile(tile, launcher::openComputerLauncher, onLocked, modifier) } },
         lock?.let { gated -> { modifier: Modifier -> LockQuickTile(gated, state.pendingTargetId == ServerTarget.LOCK, stale, modifier) } },
     )
 }

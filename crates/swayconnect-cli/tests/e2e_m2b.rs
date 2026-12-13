@@ -1,4 +1,4 @@
-//! The M2b subcommands of `swayconnect` (`docs/V2_PLAN.md` slice CLI.2b) against a
+//! The M2b subcommands of `swayconnect` against a
 //! `swayconnectd` child process, the fake sway, and `fake-proc` for `pactl`, `systemd-run`
 //! and `notify-send`.
 //!

@@ -143,7 +143,7 @@ impl TextBudget {
     }
 }
 
-/// Connection buckets of the non-loopback peers, at most [`MAX_TRACKED_ADDRESSES`] of them.
+/// Connection buckets of the non-loopback peers, capped at `MAX_TRACKED_ADDRESSES` entries.
 #[derive(Debug, Default)]
 pub struct ConnectionBuckets {
     full_again_at: HashMap<IpAddr, Instant>,
@@ -208,7 +208,7 @@ fn address_group(peer: IpAddr) -> IpAddr {
     }
 }
 
-/// Lets one log line through per [`LOG_INTERVAL`] and counts the lines it held back, so that
+/// Lets one log line through per `LOG_INTERVAL` and counts the lines it held back, so that
 /// a peer cannot fill the log (`docs/DESIGN.md` 4.8).
 #[derive(Debug, Default)]
 pub struct LogBudget {

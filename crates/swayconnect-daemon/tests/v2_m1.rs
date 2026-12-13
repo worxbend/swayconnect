@@ -1,4 +1,4 @@
-//! Milestone M1 of `docs/V2_PLAN.md` against a running daemon and the fake sway: the layout
+//! Milestone M1 against a running daemon and the fake sway: the layout
 //! of `docs/PROTOCOL.md` 17.4, the 2 s poll, `icon.get` (17.5) and `bye` `scopes_changed`
 //! after `swayconnectd devices grant` (17.15).
 

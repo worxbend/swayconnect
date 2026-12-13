@@ -13,7 +13,10 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-use crate::command::Command;
+use crate::command::{
+    Command, ContainerTarget, ScratchpadPlace, WorkspaceNumber, container_target,
+    number_is_addressable, scratchpad_place,
+};
 use crate::events::Event;
 use crate::frame::{Frame, FrameError, MessageType, read_frame, write_frame};
 use crate::types::{Node, Outcome, Version, WorkspaceInfo};
@@ -44,6 +47,18 @@ pub enum Error {
     /// The text comes from sway and is not safe to show without escaping.
     #[error("sway refused the command: {0}")]
     CommandFailed(String),
+    /// Not sent. A workspace with this IPC number has a name `workspace number N` would
+    /// not select, so sway would create a different workspace and still report success.
+    #[error("the workspace cannot be addressed by its number")]
+    UnsupportedTarget,
+    /// Not sent. The re-read tree has no such window, or a scratchpad show finds it no
+    /// longer hidden. The text is the daemon's own.
+    #[error("the window is not in the sway tree, or not hidden in the scratchpad")]
+    NotFound,
+    /// Not sent. The window shares its floating container with other windows, and sway
+    /// would apply the command to all of them. The text is the daemon's own.
+    #[error("command would change other windows in the floating group")]
+    FloatingGroup,
     #[error("sway refused the event subscription")]
     SubscribeRefused,
 }
@@ -134,9 +149,70 @@ impl Connection {
 
     /// Sends one command. `Ok` only when sway reports exactly one result and it is a success
     /// (`docs/DESIGN.md` 4.4 rule 5).
+    ///
+    /// Workspace, floating and scratchpad commands re-read sway first. A number that would
+    /// create a different workspace, a floating group, a window missing from the tree, or a
+    /// scratchpad show of a window that is already visible is not sent.
     pub async fn run(&self, command: Command) -> Result<(), Error> {
+        match command {
+            Command::FocusWorkspace(number) => {
+                self.confirm_workspace_number(number).await?;
+                self.finish(Command::FocusWorkspace(number).render()).await
+            }
+            Command::MoveToWorkspace { con_id, number } => {
+                self.confirm_workspace_number(number).await?;
+                self.finish(Command::MoveToWorkspace { con_id, number }.render())
+                    .await
+            }
+            Command::Floating { con_id, enabled } => {
+                let target = self.solo_container(con_id).await?;
+                let text = Command::Floating { con_id, enabled }.render_at(target);
+                self.finish(text).await
+            }
+            Command::MoveScratchpad { con_id } => {
+                let target = self.solo_container(con_id).await?;
+                let text = Command::MoveScratchpad { con_id }.render_at(target);
+                self.finish(text).await
+            }
+            Command::ScratchpadShow { con_id } => self.show_scratchpad(con_id).await,
+            other => self.finish(other.render()).await,
+        }
+    }
+
+    async fn confirm_workspace_number(&self, number: WorkspaceNumber) -> Result<(), Error> {
+        let listed = self.workspaces().await?;
+        if number_is_addressable(number, &listed) {
+            Ok(())
+        } else {
+            Err(Error::UnsupportedTarget)
+        }
+    }
+
+    async fn solo_container(&self, con_id: u64) -> Result<u64, Error> {
+        let tree = self.tree().await?;
+        match container_target(&tree, con_id) {
+            ContainerTarget::Send(id) => Ok(id),
+            ContainerTarget::Group => Err(Error::FloatingGroup),
+            ContainerTarget::Absent => Err(Error::NotFound),
+        }
+    }
+
+    async fn show_scratchpad(&self, con_id: u64) -> Result<(), Error> {
+        let before = self.tree().await?;
+        match scratchpad_place(&before, con_id) {
+            // A visible window left the scratchpad after the caller's snapshot check. It gets
+            // that check's answer, not an idempotent `ok`.
+            ScratchpadPlace::Visible | ScratchpadPlace::Absent => Err(Error::NotFound),
+            ScratchpadPlace::Hidden => {
+                self.finish(Command::ScratchpadShow { con_id }.render())
+                    .await
+            }
+        }
+    }
+
+    async fn finish(&self, text: String) -> Result<(), Error> {
         let reply = self
-            .request(MessageType::RunCommand, command.render().as_bytes())
+            .request(MessageType::RunCommand, text.as_bytes())
             .await?;
         let outcomes: Vec<Outcome> = parse(&reply)?;
         match outcomes.as_slice() {

@@ -341,6 +341,32 @@ async fn an_inhibitor_that_ends_at_once_is_refused_and_the_old_one_stays() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_on_queued_when_the_switch_lands_starts_nothing() {
+    let rig = rig_with_check(START_CHECK);
+    let keep_awake = rig.keep_awake.clone();
+    let first = tokio::spawn(async move { keep_awake.set(&device(1), on(None)).await });
+    while rig.runner.spawned_count() == 0 {
+        tokio::task::yield_now().await;
+    }
+    let keep_awake = rig.keep_awake.clone();
+    let second = tokio::spawn(async move { keep_awake.set(&device(2), on(Some(60))).await });
+    for _ in 0..SCHEDULER_TURNS {
+        tokio::task::yield_now().await;
+    }
+    rig.keep_awake.mark_closed();
+    tokio::time::advance(START_CHECK).await;
+    tokio::time::advance(START_CHECK).await;
+    assert!(first.await.expect("first task").is_ok());
+    let refused = second.await.expect("second task").expect_err("closed");
+    assert_eq!(refused.code(), ErrorCode::ReadOnly);
+    assert_eq!(
+        rig.runner.spawned_count(),
+        1,
+        "the queued on starts nothing"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn after_the_panic_switch_a_queued_or_later_on_is_read_only() {
     let rig = rig();
     rig.set(1, on(None)).await.expect("on");

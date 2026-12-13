@@ -1,4 +1,4 @@
-//! The stage 1 end-to-end test, steps 1 to 7 (`docs/IMPLEMENTATION_PLAN.md` section 4).
+//! The stage 1 end-to-end test, steps 1 to 7.
 
 mod support;
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import androidx.core.content.edit
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -62,7 +63,7 @@ class KeystoreSecretsStore(context: Context) : SecretsStore {
     private fun unreadable(cause: Exception): SecretsDecryptException {
         val lostForGood =
             cause is AEADBadTagException || cause is KeyPermanentlyInvalidatedException || cause is IllegalArgumentException
-        if (lostForGood) prefs.edit().remove(BLOB_NAME).apply()
+        if (lostForGood) prefs.edit { remove(BLOB_NAME) }
         return SecretsDecryptException(cause)
     }
 

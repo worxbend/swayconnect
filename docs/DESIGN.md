@@ -1,10 +1,8 @@
-# swayconnect design, stage 1
+# swayconnect Design
 
-Status: accepted for stage 1, after the security, implementability and scope review. Date: 2026-11-13.
-Related: `docs/PROTOCOL.md` (wire contract, normative), `docs/RESEARCH.md` (why), `docs/IMPLEMENTATION_PLAN.md` (how and in what order).
-Version 2 (UI/UX and desktop controls): section 11, with `docs/UX.md`, `docs/V2_RESEARCH.md` and `docs/V2_PLAN.md`. Sections 1 to 10 stay the record of stage 1; section 11 says where v2 changes them.
-
-Next action: the owner reviews V2 and runs step 5 of 9.4 himself. Status of the work: `docs/IMPLEMENTATION_PLAN.md` section 0.
+Status: implemented (v1.0.0).
+Related: [`docs/PROTOCOL.md`](PROTOCOL.md) (wire contract, normative), [`docs/UX.md`](UX.md) (Android UX), [`docs/OPERATIONS.md`](OPERATIONS.md) (deployment and firewall), [`docs/RESEARCH.md`](RESEARCH.md) & [`docs/V2_RESEARCH.md`](V2_RESEARCH.md) (design rationale).
+Sections 1 to 10 document the initial core architecture; section 11 documents the extended desktop controls, layout map, icons, audio, media, launcher, and remote keyboard.
 
 ## 1. What stage 1 is
 
@@ -98,13 +96,11 @@ Defaults chosen without asking the owner. Change them in config or in a later co
 swayconnect/
 ├── Cargo.toml                      workspace: members, [workspace.package], [workspace.dependencies]
 ├── Cargo.lock
-├── .cargo/config.toml              [build] jobs = 4, [env] RUST_TEST_THREADS = "4" (machine safety, plan 1.2)
+├── .cargo/config.toml              [build] jobs = 4, [env] RUST_TEST_THREADS = "4"
 ├── rust-toolchain.toml             channel 1.99.1, components rustfmt + clippy
 ├── deny.toml                       license allowlist, unknown registries denied
 ├── justfile                        fmt, fmt-check, lint, test, deny, ci; every recipe takes one lock
 ├── README.md                       what it is, quick start, firewall line, security warning, what was verified for Android
-├── AGENTS.md                       layer rules, commands, protocol-change rule
-├── CLAUDE.md                       points to AGENTS.md
 ├── LICENSE
 ├── .gitignore
 ├── .editorconfig
@@ -113,7 +109,8 @@ swayconnect/
 │   ├── RESEARCH.md
 │   ├── DESIGN.md
 │   ├── PROTOCOL.md                 normative protocol spec
-│   └── IMPLEMENTATION_PLAN.md
+│   ├── UX.md
+│   └── V2_RESEARCH.md
 ├── protocol/                       machine-readable contract, owned by no client
 │   └── vectors/v1/
 │       ├── README.md               file formats (the only copy after S0)
@@ -151,7 +148,7 @@ swayconnect/
     └── android.yml                 path-filtered; the same Gradle tasks as a local build; uploads the debug APK
 ```
 
-Layer rules (to be written into `AGENTS.md`):
+Layer rules:
 
 1. Only `swayconnect-sway` builds sway command text. Only `swayconnect-daemon` depends on `swayconnect-sway`.
 2. `swayconnect-cli` speaks only the wire protocol. It must not depend on `swayconnect-sway` or `swayconnect-daemon`.
@@ -339,7 +336,7 @@ Every client-supplied string (`device_name`, `platform`, `client`) and every swa
 
 ### 5.3 Rules that must never be broken
 
-Amended for v2 by 11.3 (approved by the owner on 2026-11-14). The v1 text stays here for reference; 11.3 and `AGENTS.md` section 5 hold the rules in force.
+Amended for v2 by 11.3 (approved by the owner on 2026-11-14). The v1 text stays here for reference; 11.3 holds the rules in force.
 
 1. No operation accepts a sway command, a shell command or a file path.
 2. No string is placed into a sway command. Integers and one boolean only.
@@ -590,7 +587,7 @@ Its JUnit tests replay `protocol/vectors/v1` through a test resource directory t
 | `net/TlsTransport.kt` | a new `SSLContext` for `TLSv1.3` per connection (so no session is resumed), `enabledProtocols = ["TLSv1.3"]`, ALPN `swayconnect/1`, check that `applicationProtocol` equals `swayconnect/1` after the handshake, no hostname check, socket work on `Dispatchers.IO`. The platform checks the handshake signature; no code here touches that. |
 | `data/SecretsStore.kt`, `data/KeystoreSecretsStore.kt`, `data/AesGcmCipher.kt` | sibling pattern: AES-256-GCM, key in AndroidKeyStore, cipher class free of Keystore so JUnit can test it |
 | `data/ProfileStore.kt` | one profile in a private JSON file, encoded with the `:protocol` class; `K` through `SecretsStore` |
-| `ui/MainViewModel.kt`, `ui/UiState.kt` | one `ViewModel`, immutable `UiState` as `StateFlow` |
+| `ui/MainViewModel.kt`, `ui/UiState.kt` | one `ViewModel`, immutable `UiState` as `StateFlow`. Since 2026-11-28 the view model only builds and starts the parts listed in section 11.11 |
 | `ui/PairScreen.kt`, `ui/DesktopScreen.kt`, `ui/theme/Theme.kt` | Compose screens |
 
 On Android (Conscrypt) an `SSLSocket` with an `X509ExtendedTrustManager` calls the three-argument `checkServerTrusted(chain, authType, Socket)`. A class that pins only in the two-argument form and throws in the rest fails every connection. That is why all three run the check.
@@ -700,9 +697,9 @@ Steps 5 and 6: the owner runs them himself. Agents do not. These are proofs c an
 
 ## 11. Version 2 architecture
 
-Status: proposed, 2026-11-13 (review 2). Not implemented. Wire contract: `docs/PROTOCOL.md` section 17. UX: `docs/UX.md`. Evidence: `docs/V2_RESEARCH.md`. Order and ownership: `docs/V2_PLAN.md`.
+Status: proposed, 2026-11-13 (review 2). Not implemented. Wire contract: `docs/PROTOCOL.md` section 17. UX: `docs/UX.md`. Evidence: `docs/V2_RESEARCH.md`.
 
-Next action: M2a starts with C2a. The owner answered `docs/V2_PLAN.md` section 0 on 2026-11-14: 11.3 approved, no step-up, typing on at pairing (11.8, D30), deferrals kept.
+Next action: M2a starts with C2a. The owner answered on 2026-11-14: 11.3 approved, no step-up, typing on at pairing (11.8, D30), deferrals kept.
 
 ### 11.1 What v2 is
 
@@ -732,13 +729,13 @@ Deferred to 11.13: owner buttons, per-app streams, card profiles, media seek, Li
 | D29 | Text input through a daemon-owned `zwp_virtual_keyboard_v1` client with a generated keymap. | Sway IPC cannot type. No injector is installed. Works for every app and both layouts. |
 | D30 | Fine-grained scopes, granted at the desktop only. No client scope request. Owner's choice (2026-11-14): `swayconnectd pair` gives by default `state.read`, `state.titles`, `control`, `audio`, `media`, `idle.inhibit`, `launch`, `input.keys`, `input.text`; `destructive`, `audio.capture` and `launch.risky` stay off and are granted only by name. Named presets stay deferred (11.13). | D9. A request op would be a social-engineering channel. The owner wants a new phone to type and launch without a second step. **Risk, stated plainly:** with the default set, anyone holding the unlocked, paired phone can run any command as the owner: `launcher.open` plus `input.text` types a terminal's name into fuzzel, then types commands into it. `launch.risky` off does not stop that path. What still stands: typing is refused while the screen is locked or a grabber runs, focus is checked before each 16-character part, a desktop notice shows when a remote keyboard session starts, every input session is in the audit log, and `devices deny`, `revoke` and SIGUSR1 end it. An owner who wants less pairs with `--scopes` or runs `devices deny`. |
 | D31 | `K` stays the device credential ("API key"), stored as in v1. | Nothing secret crosses the wire already. Per-scope keys or tokens add nothing on one TLS connection. Keystore hardening is deferred (11.13). |
-| D32 | No biometric step-up in v2 (owner, 2026-11-14, `V2_PLAN.md` question 1). | New unreviewed crypto flow. Input is granted at the desktop only (at pairing or by name). The cost is in D30. |
+| D32 | No biometric step-up in v2 (owner, 2026-11-14). | New unreviewed crypto flow. Input is granted at the desktop only (at pairing or by name). The cost is in D30. |
 | D33 | Android stays on material3 1.4.0 (BOM pin) and adds no library. Expressive look is built by hand. | The catalog rule "nothing is bumped". |
 | D34 | Every UI piece is Compose. No XML layouts, no View widgets, no WebView. Icons are Kotlin `ImageVector`s. One exception is allowed only if the owner approves: none is planned. | Owner direction. Private typing uses `BasicSecureTextField`, not an `EditText`. |
 
 ### 11.3 Changes to the security rules of 5.3
 
-5.3 is amended, not worked around. **Approved by the owner on 2026-11-14** (`V2_PLAN.md` questions 2a and 2b). `AGENTS.md` section 5 carries the text. Rules 2, 8, 9 (first sentence) and 11 apply from M2a; the `input.text` exception of rule 9 and rule 10 from M2b.
+5.3 is amended, not worked around. **Approved by the owner on 2026-11-14.** The text is in the table below. Rules 2, 8, 9 (first sentence) and 11 apply from M2a; the `input.text` exception of rule 9 and rule 10 from M2b.
 
 | Rule | v1 text | v2 text |
 |---|---|---|
@@ -801,7 +798,7 @@ throttle.rs         + rate classes of PROTOCOL 17.14
 ```
 ^(workspace --no-auto-back-and-forth number \d{1,3}
  |\[con_id=\d+\] (focus|fullscreen (enable|disable)|floating (enable|disable)
-   |move container to workspace number \d{1,3}|layout (splith|splitv|tabbed|stacking)
+   |move --no-auto-back-and-forth container to workspace number \d{1,3}|layout (splith|splitv|tabbed|stacking)
    |move scratchpad|scratchpad show|kill)
  |output \* power on)$
 ```
@@ -975,6 +972,20 @@ app/src/main/java/com/swayconnect/android/
 
 `:protocol` gains `Layout.kt`, `Session.kt`, `Audio.kt`, `Media.kt`, `Apps.kt`, `Input.kt` and the new ops in `SwayConnectClient`. One `MainViewModel` stays; pure reducers per area keep it testable on the JVM.
 
+Responsibilities of the app since 2026-11-28 (one class each; `MainViewModel` builds them, starts their loops and hands each screen only the parts it uses):
+
+| Part | Owns |
+|---|---|
+| `ui/connection/ConnectionSupervisor` | the connection loop: the task of the moment, the activity's lifetime, retry |
+| `ui/connection/SessionKeeper` | reconnect with backoff, and when not to (refusal, other certificate, revoke) |
+| `ui/connection/SessionPresenter`, `StateFollower` | a live session on screen: `welcome`, the topics, the stale state after |
+| `ui/connection/PairingRepository`, `DesktopSnapshots` | the stored pairing and the desktop cache |
+| `ui/pair/PairingCoordinator` | the pair form, the attempt with its confirm code, forget |
+| `ui/ActionRunner` | sending one action: spinner, refusal line, no resend |
+| `ui/shell/ShellNavigator`, `ui/desktop/DesktopNavigator`, `ui/desktop/WindowController`, `ui/audio/AudioMediaController`, `ui/launch/LaunchController`, `ui/keys/TypingController`, `ui/more/MoreController` | one screen area each |
+
+The parts share the one `MutableStateFlow<UiState>`. `ActionRunner` and `DesktopNavigator` learn of a session's start and end through `SessionScoped`.
+
 ### 11.12 Test strategy
 
 The v1 rule stands: no test and no agent changes the owner's desktop. New backends sit behind traits with fakes in `swayconnect-testkit` or in test modules.
@@ -996,7 +1007,7 @@ Tests never call `pactl`, `playerctl`, `systemd-run`, `systemd-inhibit`, `notify
 
 v1 transcripts stay byte-identical as client-side vectors. The daemon's replay test (`tests/transcripts.rs`) compares only v1 members: it strips members that v1 does not define from server frames, and checks `welcome.ops` and `topics` as supersets.
 
-The first real action of every new control runs by the owner's hand (`docs/V2_PLAN.md` gates).
+The first real action of every new control runs by the owner's hand.
 
 ### 11.13 Roadmap after v2
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/worxbend/swayconnect/security/advisories/new
+    about: Please report security issues privately through GitHub Security Advisories.
+  - name: Documentation & Project Site
+    url: https://worxbend.github.io/swayconnect/
+    about: Browse setup guides, security architecture, and downloads.

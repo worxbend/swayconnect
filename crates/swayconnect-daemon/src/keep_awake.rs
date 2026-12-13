@@ -7,6 +7,7 @@
 //! a connection, so a client disconnect ends nothing (rule 6).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use swayconnect_protocol::ops::KeepAwake as KeepAwakeArgs;
@@ -174,6 +175,8 @@ enum Request {
 pub struct KeepAwake {
     requests: mpsc::Sender<Request>,
     view: watch::Receiver<KeepAwakeView>,
+    /// Set by [`KeepAwake::mark_closed`] before [`Request::Close`] is read.
+    closed: Arc<AtomicBool>,
 }
 
 impl KeepAwake {
@@ -192,6 +195,7 @@ impl KeepAwake {
             max_continuous_s: config.max_continuous_s,
         });
         let (requests, queued) = mpsc::channel(REQUEST_QUEUE_LEN);
+        let closed = Arc::new(AtomicBool::new(false));
         let keeper = Keeper {
             budget: Budget::new(
                 Duration::from_secs(config.max_continuous_s),
@@ -201,10 +205,14 @@ impl KeepAwake {
             deps,
             child: None,
             view: view_sender,
-            closed: false,
+            closed: Arc::clone(&closed),
         };
         tokio::spawn(keeper.run(queued, shutdown));
-        KeepAwake { requests, view }
+        KeepAwake {
+            requests,
+            view,
+            closed,
+        }
     }
 
     pub fn view(&self) -> watch::Receiver<KeepAwakeView> {
@@ -235,9 +243,15 @@ impl KeepAwake {
         self.send_release(None).await;
     }
 
+    /// Refuses every later and in-flight `true` at once. [`Self::close`] still ends a hold.
+    pub fn mark_closed(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+    }
+
     /// The panic switch (SIGUSR1, rule 6): ends keep-awake whoever holds it, and refuses
     /// with `read_only` every `true` still queued or sent later, until the daemon restarts.
     pub async fn close(&self) {
+        self.mark_closed();
         let (reply, done) = oneshot::channel();
         // A closed queue or a dropped reply: the task has ended and killed its child.
         if self.requests.send(Request::Close { reply }).await.is_ok() {
@@ -271,8 +285,8 @@ struct Keeper {
     budget: Budget,
     child: Option<Box<dyn Running>>,
     view: watch::Sender<KeepAwakeView>,
-    /// Set by [`Request::Close`]; never cleared.
-    closed: bool,
+    /// Shared with [`KeepAwake::mark_closed`]. Never cleared.
+    closed: Arc<AtomicBool>,
 }
 
 impl Keeper {
@@ -327,7 +341,7 @@ impl Keeper {
                 let _ = reply.send(());
             }
             Request::Close { reply } => {
-                self.closed = true;
+                self.closed.store(true, Ordering::SeqCst);
                 self.end().await;
                 let _ = reply.send(());
             }
@@ -363,7 +377,7 @@ impl Keeper {
         device: DeviceId,
         duration_s: u64,
     ) -> Result<KeepAwakeResult, KeepAwakeError> {
-        if self.closed {
+        if self.is_closed() {
             return Err(KeepAwakeError::ReadOnly);
         }
         let now = Instant::now();
@@ -371,6 +385,10 @@ impl Keeper {
         if seconds == 0 {
             let retry_after = self.budget.retry_after(now).unwrap_or_default();
             return Err(KeepAwakeError::LimitReached { retry_after });
+        }
+        // The switch can land after the check above, while this `true` is already in flight.
+        if self.is_closed() {
+            return Err(KeepAwakeError::ReadOnly);
         }
         let mut started = self
             .deps
@@ -397,6 +415,10 @@ impl Keeper {
         Ok(KeepAwakeResult {
             remaining_ms: Some(seconds * 1000),
         })
+    }
+
+    fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::SeqCst)
     }
 
     fn inhibit_command(&self, seconds: u64) -> ChildCommand {

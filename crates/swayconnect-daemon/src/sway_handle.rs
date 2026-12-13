@@ -1,6 +1,5 @@
-//! Seam between the sway half and the session code. Signatures frozen by
-//! `docs/IMPLEMENTATION_PLAN.md` section 5: private fields may be added, public names and
-//! meanings stay.
+//! Seam between the sway half and the session code. Signatures are frozen:
+//! private fields may be added, public names and meanings stay.
 //!
 //! Slice S0 wrote the stubs. Slice S6b wrote the state half, slice S6d the body of `act`.
 //! Slice D-POLL added `watch_desktop` and `windows_inhibiting`.

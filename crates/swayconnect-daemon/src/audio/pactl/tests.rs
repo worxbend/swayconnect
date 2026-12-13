@@ -51,7 +51,7 @@ fn the_captured_lists_parse_and_hide_the_monitor() {
     );
 }
 
-/// The sealed PipeWire of `just real` (`docs/M2C_PLAN.md` 4, R1): null sinks have no port,
+/// The sealed PipeWire of `just real`: null sinks have no port,
 /// and their monitors carry `device.class` = `monitor` and `monitor_source`.
 #[test]
 fn the_null_sink_capture_parses_and_hides_both_monitors() {

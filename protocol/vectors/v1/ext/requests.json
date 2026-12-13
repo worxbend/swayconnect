@@ -31,7 +31,7 @@
       "payload": "{\"type\":\"req\",\"id\":1,\"op\":\"window.move\",\"args\":{\"window_id\":41,\"number\":2}}",
       "expect": "ok",
       "sway": [
-        "[con_id=41] move container to workspace number 2"
+        "[con_id=41] move --no-auto-back-and-forth container to workspace number 2"
       ]
     },
     {
@@ -59,7 +59,7 @@
       "payload": "{\"type\":\"req\",\"id\":2,\"op\":\"window.move\",\"args\":{\"window_id\":41,\"workspace_id\":31}}",
       "expect": "ok",
       "sway": [
-        "[con_id=41] move container to workspace number 2"
+        "[con_id=41] move --no-auto-back-and-forth container to workspace number 2"
       ]
     },
     {
@@ -87,7 +87,7 @@
       "payload": "{\"type\":\"req\",\"id\":3,\"op\":\"window.move\",\"args\":{\"window_id\":46,\"number\":7}}",
       "expect": "ok",
       "sway": [
-        "[con_id=46] move container to workspace number 7"
+        "[con_id=46] move --no-auto-back-and-forth container to workspace number 7"
       ]
     },
     {
@@ -115,7 +115,7 @@
       "payload": "{\"type\":\"req\",\"id\":4,\"op\":\"window.move\",\"args\":{\"window_id\":41,\"number\":0}}",
       "expect": "ok",
       "sway": [
-        "[con_id=41] move container to workspace number 0"
+        "[con_id=41] move --no-auto-back-and-forth container to workspace number 0"
       ]
     },
     {
@@ -143,7 +143,7 @@
       "payload": "{\"type\":\"req\",\"id\":5,\"op\":\"window.move\",\"args\":{\"window_id\":41,\"number\":999}}",
       "expect": "ok",
       "sway": [
-        "[con_id=41] move container to workspace number 999"
+        "[con_id=41] move --no-auto-back-and-forth container to workspace number 999"
       ]
     },
     {
@@ -171,7 +171,7 @@
       "payload": "{\"type\":\"req\",\"id\":6,\"op\":\"window.move\",\"args\":{\"window_id\":5,\"workspace_id\":9}}",
       "expect": "ok",
       "sway": [
-        "[con_id=5] move container to workspace number 2"
+        "[con_id=5] move --no-auto-back-and-forth container to workspace number 2"
       ]
     },
     {

@@ -254,6 +254,19 @@ async fn close_and_drop_kill_the_launcher() {
 /// The panic switch: a `launcher.open` that passed the read-only check before it, and
 /// reaches the spawn after it, starts nothing; also when no launcher ran at the switch.
 #[tokio::test(start_paused = true)]
+async fn marking_closed_refuses_open_before_the_kill_runs() {
+    let runner = FakeRunner::default();
+    let launcher = Launcher::new(LauncherConfig::default().argv, Arc::new(runner.clone()));
+    launcher.mark_closed();
+    assert!(matches!(
+        launcher.open(&mine(), Some(1)),
+        Err(OpenError::Closed)
+    ));
+    assert_eq!(runner.spawned_count(), 0);
+    assert!(launcher.view().borrow().is_none());
+}
+
+#[tokio::test(start_paused = true)]
 async fn after_close_no_launcher_opens() {
     let runner = FakeRunner::default();
     let launcher = Launcher::new(LauncherConfig::default().argv, Arc::new(runner.clone()));

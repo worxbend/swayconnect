@@ -1,9 +1,9 @@
-# swayconnect task runner. Agents call cargo through these recipes only.
+# swayconnect task runner.
 #
-# Every recipe takes one lock, so builds and test runs of parallel agents queue
-# (docs/IMPLEMENTATION_PLAN.md 1.2). The job count is capped in .cargo/config.toml.
+# Every recipe takes one lock, so parallel builds and test runs queue.
+# The job count is capped in .cargo/config.toml.
 
-lock := "mkdir -p target && flock -o target/.agent.lock"
+lock := "mkdir -p target && flock -o target/.build.lock"
 real_features := "swayconnect-testkit/real-backends,swayconnect-daemon/real-backends"
 
 # Format all workspace crates.
@@ -28,20 +28,24 @@ test crate="" *args:
     {{ if crate == "swayconnect-cli" { lock + " cargo build -p swayconnect-daemon --bin swayconnectd --locked" } else { "true" } }}
     {{ lock }} cargo test {{ if crate == "" { "--workspace" } else { "-p " + crate } }} --locked {{ args }}
 
+# Build rustdoc across the workspace with warnings as errors.
+doc:
+    {{ lock }} env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+
 # Licenses, advisories, bans, sources.
 deny:
     {{ lock }} cargo deny check
 
 # The full gate.
-ci: fmt-check lint test deny
+ci: fmt-check lint doc test deny
 
 # Real-backend tests (tests/real_*.rs) in a sealed session of real sway, PipeWire, foot and
-# fuzzel (docs/M2C_PLAN.md 3): clippy, then the tests with one test thread. Not in `ci`.
+# fuzzel: clippy, then the tests with one test thread. Not in `ci`.
 real:
     {{ lock }} cargo clippy -p swayconnect-testkit -p swayconnect-daemon --all-targets --features {{ real_features }} -- -D warnings
     {{ lock }} cargo test -p swayconnect-testkit -p swayconnect-daemon --locked --features {{ real_features }} --test 'real_*' -- --test-threads=1
 
-# A sealed session for a manual walk (docs/M2C_PLAN.md 3): prints its environment as
+# A sealed session for a manual walk: prints its environment as
 # `export` lines and runs until stdin ends. Only the build takes the lock.
 sealed-session *args:
     {{ lock }} cargo build -p swayconnect-testkit --features swayconnect-testkit/real-backends --example sealed_session --locked

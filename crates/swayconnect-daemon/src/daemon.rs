@@ -301,13 +301,14 @@ impl DaemonHandle {
     pub fn enter_read_only(&self) {
         self.read_only.store(true, Ordering::SeqCst);
         tracing::info!("read-only mode entered; it lasts until the daemon restarts");
-        // At once: a running request stops before its next part.
+        // At once: a running request stops before its next part, and a start that
+        // already passed the read-only check sees these flags before this returns.
         self.services.input.abort();
+        self.services.launcher.mark_closed();
+        self.keep_awake.mark_closed();
         let keep_awake = self.keep_awake.clone();
         let launcher = Arc::clone(&self.services.launcher);
-        // Both refuse a later start themselves, so a request that passed the read-only
-        // check before the switch starts nothing after it. Side by side: a slow launcher
-        // kill does not delay the end of keep-awake.
+        // Side by side: a slow launcher kill does not delay the end of keep-awake.
         tokio::spawn(async move {
             tokio::join!(launcher.close(), keep_awake.close());
         });

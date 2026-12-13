@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left focused tiled pane -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,28 L51,28 Q55,28 55,32 L55,76 Q55,80 51,80 L31,80 Q27,80 27,76 L27,32 Q27,28 31,28 Z" />
+    <!-- Top-right tiled pane -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M63,28 L77,28 Q81,28 81,32 L81,49 Q81,53 77,53 L63,53 Q59,53 59,49 L59,32 Q59,28 63,28 Z" />
+    <!-- Bottom-right tiled pane (outlined) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:pathData="M63,58.75 L77,58.75 Q79.25,58.75 79.25,61 L79.25,76 Q79.25,78.25 77,78.25 L63,78.25 Q60.75,78.25 60.75,76 L60.75,61 Q60.75,58.75 63,58.75 Z" />
+</vector>

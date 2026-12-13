@@ -35,14 +35,14 @@ fn each_variant_renders_the_exact_text() {
                 con_id: 42,
                 number: number(3),
             },
-            "[con_id=42] move container to workspace number 3",
+            "[con_id=42] move --no-auto-back-and-forth container to workspace number 3",
         ),
         (
             Command::MoveToWorkspace {
                 con_id: 42,
                 number: number(999),
             },
-            "[con_id=42] move container to workspace number 999",
+            "[con_id=42] move --no-auto-back-and-forth container to workspace number 999",
         ),
         (
             Command::Floating {
@@ -118,7 +118,9 @@ fn is_digits(text: &str, max_len: usize) -> bool {
 
 /// The `[con_id=N] ...` alternatives of the pattern, after `"] "`.
 fn is_window_verb(verb: &str) -> bool {
-    if let Some(number) = verb.strip_prefix("move container to workspace number ") {
+    if let Some(number) =
+        verb.strip_prefix("move --no-auto-back-and-forth container to workspace number ")
+    {
         return is_digits(number, 3);
     }
     matches!(
@@ -143,7 +145,7 @@ fn is_window_verb(verb: &str) -> bool {
 /// ```text
 /// ^(workspace --no-auto-back-and-forth number \d{1,3}
 ///  |\[con_id=\d+\] (focus|fullscreen (enable|disable)|floating (enable|disable)
-///    |move container to workspace number \d{1,3}|layout (splith|splitv|tabbed|stacking)
+///    |move --no-auto-back-and-forth container to workspace number \d{1,3}|layout (splith|splitv|tabbed|stacking)
 ///    |move scratchpad|scratchpad show|kill)
 ///  |output \* power on)$
 /// ```
@@ -170,7 +172,7 @@ fn the_matcher_accepts_each_alternative_of_the_pattern() {
         "[con_id=1] focus",
         "[con_id=1] fullscreen disable",
         "[con_id=1] floating enable",
-        "[con_id=1] move container to workspace number 12",
+        "[con_id=1] move --no-auto-back-and-forth container to workspace number 12",
         "[con_id=1] layout stacking",
         "[con_id=1] move scratchpad",
         "[con_id=1] scratchpad show",
@@ -203,10 +205,12 @@ fn the_matcher_refuses_text_outside_the_pattern() {
         "[con_id=1] layout toggle split",
         "[con_id=1] layout default",
         "[con_id=1] layout splith; exit",
+        "[con_id=1] move container to workspace number 1",
         "[con_id=1] move container to workspace number 1000",
         "[con_id=1] move container to workspace number ",
         "[con_id=1] move container to workspace x",
         "[con_id=1] move container to workspace number 1; exit",
+        "[con_id=1] move container --no-auto-back-and-forth to workspace number 1",
         "[con_id=1] move scratchpad, kill",
         "[con_id=1] scratchpad show; exit",
         "[con_id=1] output * power on",
@@ -301,6 +305,128 @@ fn every_rendered_command_matches_the_pattern() {
             }
         }
     }
+}
+
+fn listed(num: i64, name: &str) -> crate::types::WorkspaceInfo {
+    crate::types::WorkspaceInfo {
+        num: Some(num),
+        name: Some(name.to_owned()),
+        ..crate::types::WorkspaceInfo::default()
+    }
+}
+
+fn addressable(raw: u16, workspaces: &[crate::types::WorkspaceInfo]) -> bool {
+    number_is_addressable(number(raw), workspaces)
+}
+
+#[test]
+fn a_canonical_decimal_is_sent_only_when_every_name_matches_it() {
+    assert!(addressable(8, &[listed(8, "8:mail")]));
+    assert!(addressable(1, &[listed(1, "1")]));
+    assert!(addressable(0, &[listed(0, "0")]));
+    assert!(addressable(12, &[listed(12, "12 web")]));
+    // A different IPC number does not block the token.
+    assert!(addressable(1, &[listed(1, "1"), listed(10, "10")]));
+
+    // `strtoll` publishes these as N, but `number N` does not select the name.
+    assert!(!addressable(8, &[listed(8, "08")]));
+    assert!(!addressable(1, &[listed(1, "01:mail")]));
+    assert!(!addressable(0, &[listed(0, "00")]));
+    assert!(!addressable(1, &[listed(1, "10")]));
+    assert!(!addressable(8, &[listed(8, "8"), listed(8, "08")]));
+}
+
+#[test]
+fn a_missing_workspace_uses_the_canonical_decimal() {
+    assert!(addressable(8, &[]));
+    assert!(addressable(0, &[listed(-1, "mail")]));
+}
+
+#[test]
+fn a_number_that_would_miss_the_name_is_refused() {
+    assert!(!addressable(8, &[listed(8, "0008")]));
+    assert!(!addressable(8, &[listed(8, "08"), listed(8, "8")]));
+    assert!(!addressable(1, &[listed(1, "01"), listed(1, "001")]));
+    let unnamed = crate::types::WorkspaceInfo {
+        num: Some(4),
+        ..crate::types::WorkspaceInfo::default()
+    };
+    assert!(!addressable(4, &[unnamed]));
+}
+
+fn client_leaf(id: u64) -> crate::types::Node {
+    crate::types::Node {
+        id,
+        node_type: "con".to_owned(),
+        app_id: Some("app".to_owned()),
+        pid: Some(1),
+        ..crate::types::Node::default()
+    }
+}
+
+fn floating_split() -> crate::types::Node {
+    let mut root = crate::types::Node {
+        id: 20,
+        node_type: "floating_con".to_owned(),
+        ..crate::types::Node::default()
+    };
+    root.nodes = vec![client_leaf(21), client_leaf(22)];
+    let mut workspace = crate::types::Node {
+        id: 4,
+        node_type: "workspace".to_owned(),
+        name: Some("1".to_owned()),
+        ..crate::types::Node::default()
+    };
+    workspace.floating_nodes = vec![root];
+    let mut output = crate::types::Node {
+        id: 2,
+        node_type: "output".to_owned(),
+        ..crate::types::Node::default()
+    };
+    output.nodes = vec![workspace];
+    let mut tree = crate::types::Node {
+        id: 1,
+        node_type: "root".to_owned(),
+        ..crate::types::Node::default()
+    };
+    tree.nodes = vec![output];
+    tree
+}
+
+#[test]
+fn a_floating_split_is_not_a_single_window_target() {
+    let tree = floating_split();
+    assert_eq!(container_target(&tree, 21), ContainerTarget::Group);
+    assert_eq!(container_target(&tree, 22), ContainerTarget::Group);
+    assert_eq!(container_target(&tree, 20), ContainerTarget::Group);
+    assert_eq!(container_target(&tree, 99), ContainerTarget::Absent);
+}
+
+#[test]
+fn one_window_under_a_floating_root_is_commanded_at_that_root() {
+    let mut tree = floating_split();
+    tree.nodes[0].nodes[0].floating_nodes[0].nodes.pop();
+    assert_eq!(container_target(&tree, 21), ContainerTarget::Send(20));
+    let tiled = client_leaf(6);
+    tree.nodes[0].nodes[0].nodes = vec![tiled];
+    assert_eq!(container_target(&tree, 6), ContainerTarget::Send(6));
+}
+
+#[test]
+fn scratchpad_place_follows_the_scratch_workspace() {
+    let mut tree = floating_split();
+    tree.nodes[0].nodes[0].name = Some("__i3_scratch".to_owned());
+    assert_eq!(
+        scratchpad_place(&tree, 21),
+        ScratchpadPlace::Visible,
+        "the name alone is not the hidden scratch workspace"
+    );
+    tree.nodes[0].name = Some("__i3".to_owned());
+    assert_eq!(scratchpad_place(&tree, 21), ScratchpadPlace::Hidden);
+
+    tree.nodes[0].nodes[0].name = Some("1".to_owned());
+    assert_eq!(scratchpad_place(&tree, 21), ScratchpadPlace::Visible);
+    assert_eq!(scratchpad_place(&tree, 99), ScratchpadPlace::Absent);
 }
 
 #[test]

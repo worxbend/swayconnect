@@ -1,9 +1,7 @@
-# swayconnect Android UX, v2
+# swayconnect Android UX
 
-Status: proposed, 2026-11-13 (review 2). Normative for the Android app once the owner accepts it.
-Related: `docs/DESIGN.md` section 11 (architecture), `docs/PROTOCOL.md` section 17 (wire), `docs/V2_RESEARCH.md` (evidence), `docs/V2_PLAN.md` (slices).
-
-Next action: the owner checks the wireframes of section 5 and the tokens of section 3, then slice A1 (theme) of `docs/V2_PLAN.md` starts.
+Status: implemented (`v1.0.0`). Normative design specification for the Jetpack Compose Android client.
+Related: [`docs/DESIGN.md`](DESIGN.md) section 11 (architecture), [`docs/PROTOCOL.md`](PROTOCOL.md) section 17 (wire), [`docs/V2_RESEARCH.md`](V2_RESEARCH.md) (evidence).
 
 ## 0. Answer first
 
@@ -545,7 +543,7 @@ Tap = `window.focus`, in both Drive and Browse mode (P2: a tap always acts). Lon
 
 - App cell: 56dp round icon badge, 2-line label (`labelMedium`, centred). Risky apps (terminal or owner-marked) carry a 14dp shield. Without `launch.risky` they show a lock and open the Locked sheet (the server refuses them anyway). Read-only: the label stays at full ink and only the icon badge fades to 0.6, so the list stays readable; other refusals fade the whole cell to 0.38.
 - Tap: `app.launch {entry_id, number}` with the target workspace of the context pill (default: the computer's focused workspace). Risky apps need a 600ms hold (UX only). Then the app **returns to Desktop** on the target page and draws a ghost tile ("Opening Firefox…", icon pulsing at 1 Hz) until any new window id appears on the target workspace or 10 s pass. After 10 s: one line "Firefox did not open a window yet." No toast on success.
-- Long press: "Open on workspace…". "Pin to top" (pins stored on the phone per profile) is deferred: not in M2 (`V2_PLAN.md` status, "Not done"). A risky app has no long-press menu; its press is the hold.
+- Long press: "Open on workspace…". "Pin to top" (pins stored on the phone per profile) is deferred: not in M2. A risky app has no long-press menu; its press is the hold.
 - Search: client-side fuzzy match over name, generic name and keywords (`FuzzyMatch`, pure, tested). The grid reflows with `animateItem`. The keyboard opens only when the field is tapped.
 - Round button (⌕): `launcher.open`. If `input.text` is granted and `session.launcher.holder` is `this_device`, the app goes to Keys with the target "Launcher (fuzzel)". Otherwise one line: "Fuzzel is open on the computer."
 - Owner buttons are later (`DESIGN.md` 11.13).
@@ -592,7 +590,7 @@ The pill nav is hidden while the IME is open; back closes the IME first.
 
 ## 10. More (M2a content; M1 shows the Computer card)
 
-M1 has no settings store, so Theme, Default view, Reduce motion and Haptics come with A11 in M2a (`docs/V2_PLAN.md` status); M1 More shows the Computer card and one dashed "later" card.
+M1 has no settings store, so Theme, Default view, Reduce motion and Haptics come with A11 in M2a; M1 More shows the Computer card and one dashed "later" card.
 
 ### 10.1 Portrait wireframe
 

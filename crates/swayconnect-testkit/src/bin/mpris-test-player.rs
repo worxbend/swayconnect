@@ -1,4 +1,4 @@
-//! A test MPRIS player for the sealed session bus (`docs/M2C_PLAN.md` 4, slice R2).
+//! A test MPRIS player for the sealed session bus.
 //!
 //! Usage: `mpris-test-player <bus address> <name> <log file>`. It owns
 //! `org.mpris.MediaPlayer2.<name>` on that bus (it reads no environment), starts paused on track 1, and serves the MPRIS root

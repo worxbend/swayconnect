@@ -42,9 +42,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.swayconnect.android.R
-import com.swayconnect.android.ui.MainViewModel
 import com.swayconnect.android.ui.common.DashedCard
 import com.swayconnect.android.ui.common.StateLine
+import com.swayconnect.android.ui.shell.ShellNavigator
 import com.swayconnect.android.ui.state.Sheet
 import com.swayconnect.android.ui.state.UiState
 import com.swayconnect.android.ui.theme.LocalHaptics
@@ -62,16 +62,16 @@ private val CELL_MIN = 80.dp
  * view model then returns to Desktop, where the ghost tile waits for its window.
  */
 @Composable
-fun LaunchArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingValues, targetNumber: Int?) {
+internal fun LaunchArea(state: UiState, launcher: LaunchController, shell: ShellNavigator, contentPadding: PaddingValues, targetNumber: Int?) {
     val search = rememberTextFieldState()
     val query = search.text.toString()
     val part = launchPart(state, query)
     var confirming by remember { mutableStateOf<App?>(null) }
     val actions = CellActions(
-        onStart = { app -> viewModel.launchApp(app.entryId, targetNumber) },
-        onStartOn = { app, number -> viewModel.launchApp(app.entryId, number) },
+        onStart = { app -> launcher.launchApp(app.entryId, targetNumber) },
+        onStartOn = { app, number -> launcher.launchApp(app.entryId, number) },
         onConfirmRequest = { app -> confirming = app },
-        onLocked = { scope -> viewModel.openSheet(Sheet.Locked(scope)) },
+        onLocked = { scope -> shell.openSheet(Sheet.Locked(scope)) },
     )
     val direction = LocalLayoutDirection.current
     val sides = Modifier.padding(start = contentPadding.calculateStartPadding(direction), end = contentPadding.calculateEndPadding(direction))

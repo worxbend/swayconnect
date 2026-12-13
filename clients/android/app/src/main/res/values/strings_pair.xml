@@ -8,6 +8,7 @@
     <string name="pair_run_on_computer">On the computer, run:</string>
     <string name="pair_command" translatable="false">swayconnectd pair</string>
     <string name="pair_copy">Copy</string>
+    <string name="pair_copied">Copied</string>
     <string name="pair_copy_command">Copy the command</string>
     <string name="pair_scan_hint">Scan the QR code it prints, or copy the link it prints and paste it here.</string>
     <string name="pair_paste_link">Paste link</string>

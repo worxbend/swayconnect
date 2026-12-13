@@ -1,4 +1,4 @@
-//! The M2a subcommands of `swayconnect` (`docs/V2_PLAN.md` slice CLI.2a), run in this
+//! The M2a subcommands of `swayconnect`, run in this
 //! process against the scripted server of the client tests: the requests they send, what
 //! they print, and how they treat a result that breaks spec 17.6 or 17.8.
 

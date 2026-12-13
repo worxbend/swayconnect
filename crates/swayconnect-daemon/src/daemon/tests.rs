@@ -216,6 +216,23 @@ async fn the_panic_switch_ends_keep_awake_input_and_the_launcher_for_good() {
 }
 
 #[tokio::test]
+async fn the_panic_switch_seals_the_launcher_before_its_kill_task_runs() {
+    let FakeDaemon { daemon, runner, .. } = fake_daemon().await;
+    let device = DeviceId::parse("AAAAAAAAAAAAAAAAAAAAAA").expect("device id");
+    daemon.enter_read_only();
+    let opened = daemon.services.launcher.open(&device, Some(6));
+    assert!(matches!(opened, Err(OpenError::Closed)), "{opened:?}");
+    let fuzzel = runner
+        .calls()
+        .iter()
+        .filter(|call| call.kind == CallKind::Spawn)
+        .filter(|call| call.argv()[0] == "/fake/fuzzel")
+        .count();
+    assert_eq!(fuzzel, 0, "no launcher child before the kill task runs");
+    daemon.stop().await;
+}
+
+#[tokio::test]
 async fn stop_ends_keep_awake() {
     let FakeDaemon { daemon, runner, .. } = fake_daemon().await;
     let device = DeviceId::parse("AAAAAAAAAAAAAAAAAAAAAA").expect("device id");

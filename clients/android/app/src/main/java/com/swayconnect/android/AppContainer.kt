@@ -3,11 +3,14 @@ package com.swayconnect.android
 import android.content.Context
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
+import com.swayconnect.android.data.AppSettingsStore
 import com.swayconnect.android.data.BitmapIconDecoder
 import com.swayconnect.android.data.DesktopCache
 import com.swayconnect.android.data.IconCache
+import com.swayconnect.android.data.InMemorySettingsStore
 import com.swayconnect.android.data.KeystoreSecretsStore
 import com.swayconnect.android.data.ProfileStore
+import com.swayconnect.android.data.SharedPrefsSettingsStore
 import com.swayconnect.android.net.TlsTransport
 import com.swayconnect.protocol.ClientInfo
 import com.swayconnect.protocol.Transport
@@ -27,8 +30,10 @@ class AppContainer(
     val defaultDeviceName: String,
     /** App icons by hash. Null in JVM tests, which have no bitmap decoder. */
     val iconCache: IconCache<ImageBitmap>? = null,
+    /** Local phone preferences (theme, haptics, reduce motion). */
+    val settingsStore: AppSettingsStore = InMemorySettingsStore(),
 ) {
-    val clientInfo = ClientInfo(platform = "android", client = "swayconnect-android/0.1.0")
+    val clientInfo = ClientInfo(platform = "android", client = "swayconnect-android/${BuildConfig.VERSION_NAME}")
 
     /** The wiring of the app. The other constructor exists so that JUnit can build a view model without Android. */
     constructor(context: Context) : this(
@@ -38,6 +43,7 @@ class AppContainer(
         desktopCache = DesktopCache(File(context.filesDir, DESKTOP_CACHE_FILE)),
         defaultDeviceName = Build.MODEL,
         iconCache = IconCache(File(context.cacheDir, ICON_DIR), BitmapIconDecoder),
+        settingsStore = SharedPrefsSettingsStore(context),
     )
 
     private companion object {

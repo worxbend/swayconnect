@@ -1,5 +1,5 @@
 //! A read-only snapshot of the live sound server, for the real-backend tests: each compares
-//! it before and after, so a test that reached the live server fails (`docs/M2C_PLAN.md` 4).
+//! it before and after, so a test that reached the live server fails.
 //!
 //! The one place a test talks to the live session on purpose: `pactl -f json list` and
 //! `pactl -f json info`, which change nothing.

@@ -151,6 +151,9 @@ pub struct ServerInfo {
 }
 
 /// `welcome.limits`.
+///
+/// JSON `max_frame_c2s` and `max_frame_s2c` above the section 14 caps fail decode, so a
+/// decoded value is never passed to [`crate::frame::FrameDecoder::set_limit`] as a larger cap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub max_frame_c2s: u32,

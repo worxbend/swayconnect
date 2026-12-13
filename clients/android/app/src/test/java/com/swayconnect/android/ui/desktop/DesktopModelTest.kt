@@ -8,6 +8,7 @@ import com.swayconnect.protocol.ContainerKind
 import com.swayconnect.protocol.ContainerTile
 import com.swayconnect.protocol.Desktop
 import com.swayconnect.protocol.Layout
+import com.swayconnect.protocol.OrNull
 import com.swayconnect.protocol.SwayStatus
 import com.swayconnect.protocol.Window
 import com.swayconnect.protocol.WindowLayout
@@ -23,7 +24,16 @@ class DesktopModelTest {
     private val whole = listOf(0L, 0L, 10000L, 10000L)
 
     private fun workspace(id: Long, name: String, number: Long? = id, layout: Layout? = null) =
-        Workspace(id = id, number = number, name = name, output = "DP-1", focused = false, visible = false, urgent = false, layout = layout)
+        Workspace(
+            id = id,
+            number = number,
+            name = name,
+            output = "DP-1",
+            focused = false,
+            visible = false,
+            urgent = false,
+            layout = if (layout == null) OrNull.Absent else OrNull.Value(layout),
+        )
 
     private fun window(id: Long, workspaceId: Long = 1, appId: String? = "app$id", title: String? = "t$id", focused: Boolean = false) =
         Window(id, workspaceId, appId, title, focused = focused, urgent = false, floating = false, fullscreen = false)

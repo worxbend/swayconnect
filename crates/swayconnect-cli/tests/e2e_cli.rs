@@ -46,7 +46,8 @@ async fn every_read_subcommand_works_against_a_daemon_child() {
     );
 
     let info = harness.client_output(&["info"]);
-    assert!(info.contains("server:     desk (0.1.0)"), "{info}");
+    let expected_server = format!("server:     desk ({})", env!("CARGO_PKG_VERSION"));
+    assert!(info.contains(&expected_server), "{info}");
     assert!(info.contains("scopes:     state.read, state.titles, control"));
     assert!(info.contains("ops:        ping, state.subscribe"));
     assert!(info.contains("topics:     desktop"));

@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a bug in swayconnectd, the CLI, protocol, or Android app
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - swayconnectd (daemon)
+        - swayconnect (CLI)
+        - Android app
+        - Protocol / conformance vectors
+        - Packaging / systemd / docs
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start swayconnectd with ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - swayconnect version:
+        - Linux distribution & sway version:
+        - Android version & device (if applicable):
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (redacted)
+      description: Remove any pairing URIs, tokens, or sensitive window titles before posting.
+      render: text

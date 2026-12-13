@@ -1,9 +1,6 @@
-# swayconnect v2 research
+# swayconnect v2 Research
 
-Status: input to `docs/UX.md`, `docs/DESIGN.md` section 11 and `docs/V2_PLAN.md`. Date: 2026-11-13 (review 2: sections 3, 7.3, 8, 9, 10 updated).
-All machine checks were read-only. No build ran. No state-changing command reached sway, PipeWire, logind or any app.
-
-Next action: the owner reads section 7 (idle inhibitor) and section 8 (ranked list), then answers the questions in `docs/V2_PLAN.md` section 0.
+Status: historical design research informing [`docs/UX.md`](UX.md) and [`docs/DESIGN.md`](DESIGN.md) section 11 (recorded 2026-11-13).
 
 ## 1. Machine facts (read-only, 2026-11-13)
 
@@ -93,7 +90,7 @@ The owner runs:
 | Output power state | Output nodes in `get_tree` carry `power` (live: `true`). | `get_tree` |
 | Sway `inhibit_idle` | exists (`man 5 sway`). The tree shows `inhibit_idle` and `idle_inhibitors` per view. Live: none of the views inhibit. The owner's sway config has no `inhibit_idle` rule. | `man 5 sway`, `get_tree`, `grep` |
 
-Not checked live, by rule: that holding the inhibitor really stops the 300 s lock on this desktop. Owner check in `docs/V2_PLAN.md` gate G-KA.
+Not checked live, by rule: that holding the inhibitor really stops the 300 s lock on this desktop. Owner check is gate G-KA.
 
 ### 7.2 Candidates
 

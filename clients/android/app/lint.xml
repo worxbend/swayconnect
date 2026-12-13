@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- targetSdk is intentionally held at 36 while compileSdk is 37:
+         targeting 37 requires the ACCESS_LOCAL_NETWORK runtime permission (docs/DESIGN.md 8.1). -->
+    <issue id="OldTargetApi" severity="ignore" />
+</lint>

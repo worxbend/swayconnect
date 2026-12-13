@@ -1,4 +1,4 @@
-//! The fake-sway daemon run of the emulator checks (`docs/V2_PLAN.md`, M2 status): the real
+//! The fake-sway daemon run of the emulator checks: the real
 //! `swayconnectd` binary on the fake sway, with the desktop-entry fixture as
 //! `XDG_DATA_DIRS`. Nothing else covers `main.rs` reading `XDG_DATA_DIRS` into topic `apps`.
 //!

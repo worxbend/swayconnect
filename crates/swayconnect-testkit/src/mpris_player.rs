@@ -1,5 +1,5 @@
 //! Finds the `mpris-test-player` binary (`src/bin/mpris-test-player.rs`) for a test of
-//! another package (`docs/M2C_PLAN.md` 4, slice R2).
+//! another package.
 
 use std::path::{Path, PathBuf};
 

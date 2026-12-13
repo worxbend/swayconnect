@@ -1,4 +1,4 @@
-//! Audio against the real sound server (`docs/M2C_PLAN.md` 4, slice R1): a read-write
+//! Audio against the real sound server: a read-write
 //! daemon in this process runs the real `pactl` on the sealed PipeWire of a `RealSession`;
 //! every other program is `fake-proc`. The test reads each result back with `pactl` on the
 //! sealed server. Runs only with the `real-backends` feature: `just real`.

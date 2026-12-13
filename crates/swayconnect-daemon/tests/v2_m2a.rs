@@ -1,4 +1,4 @@
-//! Milestone M2a of `docs/V2_PLAN.md` against a running daemon: window and session ops
+//! Milestone M2a against a running daemon: window and session ops
 //! (`docs/PROTOCOL.md` 17.6, 17.7), keep awake and topic `session` (17.8), rate classes
 //! (17.14), read-only mode, the audit log (`docs/DESIGN.md` 11.8) and the default pairing.
 //! Every program the daemon may start is the testkit's `fake-proc` (see `v2_m2a/rig.rs`).
@@ -224,7 +224,7 @@ async fn the_new_operations_share_the_actions_bucket_and_icons_keep_their_own() 
     let window_ops = [
         (
             window_move(6, 5),
-            "[con_id=6] move container to workspace number 2",
+            "[con_id=6] move --no-auto-back-and-forth container to workspace number 2",
         ),
         (
             Args::WindowFloating {

@@ -9,14 +9,18 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -177,7 +181,10 @@ class SwayConnectClientTest {
         val dispatcher = HoldingDispatcher()
         val connection = BlockedConnection(Fixtures.fingerprint)
         val transport = object : Transport {
-            override fun open(host: String, port: Int, pinnedFingerprint: ByteArray): Connection = connection
+            // From here on only the caller's resume runs before the release, so a watcher that needed
+            // a dispatch of its own would still wait for it when the cancel comes.
+            override fun open(host: String, port: Int, pinnedFingerprint: ByteArray): Connection =
+                connection.also { dispatcher.holdAfterNext() }
         }
         val client = SwayConnectClient(transport, dispatcher, Fixtures.cliClient)
         val call = CoroutineScope(dispatcher).launch { runCatching { client.runSession(Fixtures.profile, Fixtures.key) {} } }
@@ -190,6 +197,41 @@ class SwayConnectClientTest {
             assertTrue("the connection is closed", connection.closed.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
         } finally {
             connection.close()
+        }
+    }
+
+    /**
+     * TCP connect and the TLS handshake block and ignore cancellation. A cancelled caller does not wait
+     * for them, and the connection that comes back late is closed and not announced.
+     */
+    @Test
+    fun `a cancel does not wait for a blocked open and a late connection is closed`() {
+        val opening = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val late = BlockedConnection(Fixtures.fingerprint)
+        val transport = object : Transport {
+            override fun open(host: String, port: Int, pinnedFingerprint: ByteArray): Connection {
+                opening.countDown()
+                release.await()
+                return late
+            }
+        }
+        val announced = AtomicBoolean(false)
+        val client = SwayConnectClient(transport, Dispatchers.IO, Fixtures.cliClient, onOpened = { announced.set(true) })
+        // Not a child of runBlocking, which would wait for it while the open still blocks.
+        val call = CoroutineScope(Dispatchers.IO).launch { client.runSession(Fixtures.profile, Fixtures.key) {} }
+        try {
+            assertTrue("the open began", opening.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+
+            val ended = runBlocking { withTimeoutOrNull(SHORT_WAIT_MS * 10) { call.cancelAndJoin() } }
+
+            assertNotNull("the cancelled call ended while the open still blocks", ended)
+            release.countDown()
+            assertTrue("the late connection is closed", late.closed.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+            assertFalse("a late connection is not announced", announced.get())
+        } finally {
+            release.countDown()
+            late.close()
         }
     }
 
@@ -240,14 +282,17 @@ class SwayConnectClientTest {
 }
 
 /** Runs the first task at once and holds every later one until [release], like a pool whose other threads are busy. */
+/** Runs every task until [holdAfterNext]; after one more task it holds the rest until [release]. */
 private class HoldingDispatcher : CoroutineDispatcher() {
-    private val firstTaskTaken = AtomicBoolean(false)
+    private val passes = AtomicInteger(Int.MAX_VALUE)
     private val released = AtomicBoolean(false)
     private val held = ConcurrentLinkedQueue<Runnable>()
 
     override fun dispatch(context: CoroutineContext, block: Runnable) {
-        if (released.get() || firstTaskTaken.compareAndSet(false, true)) thread { block.run() } else held += block
+        if (released.get() || passes.getAndDecrement() > 0) thread { block.run() } else held += block
     }
+
+    fun holdAfterNext() = passes.set(1)
 
     fun release() {
         released.set(true)

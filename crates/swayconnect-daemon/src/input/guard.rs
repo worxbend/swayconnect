@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use crate::apps::OpenLauncher;
 use crate::lockstate::{DesktopFacts, ProcScanner};
 use crate::model::is_window;
+use crate::supervisor::loggable;
 
 /// How long a part for the launcher waits for the launcher to take the keyboard.
 /// `launcher.open` answers right after the start; fuzzel maps its layer surface tens of
@@ -47,7 +48,9 @@ pub struct SwayFocus {
 pub enum FocusError {
     #[error("no sway socket found")]
     NoSway,
-    #[error(transparent)]
+    #[error("the socket lookup stopped: {0}")]
+    Lookup(#[from] tokio::task::JoinError),
+    #[error("{}", loggable(.0))]
     Sway(#[from] swayconnect_sway::Error),
 }
 
@@ -77,20 +80,30 @@ impl SwayFocus {
             match connection.tree().await {
                 Ok(tree) => return Ok(pick(&tree)),
                 Err(error) => {
-                    tracing::debug!(%error, "focus connection lost; connecting again");
+                    tracing::debug!(
+                        error = %loggable(&error),
+                        "focus connection lost; connecting again"
+                    );
                     *slot = None;
                 }
             }
         }
-        let path = self.socket()?;
+        // `resolve` connects and reads a directory. A wedged SWAYSOCK must not pin this
+        // mutex or the runtime thread that polls it.
+        drop(slot);
+        let path = self.socket().await?;
+        let mut slot = self.connection.lock().await;
         let connection = Connection::connect(&path).await?;
         let tree = connection.tree().await?;
         *slot = Some(connection);
         Ok(pick(&tree))
     }
 
-    fn socket(&self) -> Result<PathBuf, FocusError> {
-        resolve(&self.target).ok_or(FocusError::NoSway)
+    async fn socket(&self) -> Result<PathBuf, FocusError> {
+        let target = self.target.clone();
+        tokio::task::spawn_blocking(move || resolve(&target))
+            .await?
+            .ok_or(FocusError::NoSway)
     }
 }
 

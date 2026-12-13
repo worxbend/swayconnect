@@ -173,7 +173,7 @@ class MoreModelTest {
 
         /** The shared vectors, found from the test's working directory up to the repository root. */
         fun vectorFile(path: String): File {
-            var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+            var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
             while (dir != null) {
                 val candidate = File(dir, "protocol/vectors/v1/$path")
                 if (candidate.isFile) return candidate

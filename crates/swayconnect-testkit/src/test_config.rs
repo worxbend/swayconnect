@@ -1,5 +1,5 @@
 //! A daemon config for tests whose every program key names a fake program
-//! (`docs/DESIGN.md` 11.9, `docs/V2_PLAN.md` TK.2), and the guard against system programs.
+//! (`docs/DESIGN.md` 11.9), and the guard against system programs.
 
 use crate::fake_proc::FakeProcs;
 // A JSON string literal from `json_string` is also a TOML basic string.

@@ -9,17 +9,21 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
+repository = "https://github.com/worxbend/swayconnect"
+homepage = "https://worxbend.github.io/swayconnect/"
+keywords = ["sway", "wayland", "remote-control", "ipc", "desktop"]
+categories = ["command-line-utilities", "network-programming"]
 
-# Versions and features: docs/DESIGN.md 7.3. Only the manifest slice (docs/V2_PLAN.md MAN) edits manifests.
+# Versions and features: docs/DESIGN.md 7.3.
 [workspace.dependencies]
-swayconnect-protocol = { path = "crates/swayconnect-protocol", version = "0.1.0" }
-swayconnect-sway = { path = "crates/swayconnect-sway", version = "0.1.0" }
-swayconnect-daemon = { path = "crates/swayconnect-daemon", version = "0.1.0" }
-swayconnect-cli = { path = "crates/swayconnect-cli", version = "0.1.0" }
+swayconnect-protocol = { path = "crates/swayconnect-protocol", version = "1.0.0" }
+swayconnect-sway = { path = "crates/swayconnect-sway", version = "1.0.0" }
+swayconnect-daemon = { path = "crates/swayconnect-daemon", version = "1.0.0" }
+swayconnect-cli = { path = "crates/swayconnect-cli", version = "1.0.0" }
 swayconnect-testkit = { path = "crates/swayconnect-testkit" }
 
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
@@ -39,14 +43,14 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # No default features: they pull in the `image` crate. The terminal renderer needs none.
 qrcode = { version = "0.14.1", default-features = false }
-# Icon rasterising (docs/V2_PLAN.md MAN.1). No default features: no text, fonts, svgz or raster images inside SVG.
+# Icon rasterising. No default features: no text, fonts, svgz or raster images inside SVG.
 resvg = { version = "0.50.0", default-features = false }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["png-format"] }
 # Resource limits and kill of the raster child without `unsafe`.
 rustix = { version = "1.1.6", features = ["fs", "process"] }
-# Media players over the session bus (docs/V2_PLAN.md MAN.2). No default features: no async-io runtime, no service side.
+# Media players over the session bus. No default features: no async-io runtime, no service side.
 zbus = { version = "6.3.0", default-features = false, features = ["tokio", "proxy"] }
-# Remote keyboard: zwp_virtual_keyboard_v1 client and keysym names (docs/V2_PLAN.md MAN.2).
+# Remote keyboard: zwp_virtual_keyboard_v1 client and keysym names.
 wayland-client = "0.31.15"
 wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
 xkeysym = "0.2.1"

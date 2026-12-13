@@ -78,15 +78,15 @@ private const val VOLUME_KEY_PILL_MS = 1200L
  */
 @Composable
 fun AppShell(state: UiState, viewModel: MainViewModel, volumeKeyPresses: IntState, desktop: @Composable (PaddingValues) -> Unit) {
-    BackHandler(enabled = state.sheet != null || state.area != Area.Desktop) { viewModel.goBack() }
-    DrivePausedTimeout(state.drivePaused, viewModel::clearDrivePaused)
+    BackHandler(enabled = state.sheet != null || state.area != Area.Desktop) { viewModel.shell.goBack() }
+    DrivePausedTimeout(state.drivePaused, viewModel.navigator::clearDrivePaused)
     // Launch's target workspace (UX 8.1), shared by its context pill and its grid. Null: the computer's focused
     // workspace. Desktop's "+" aims it at the shown page; leaving Launch resets it.
     val launchTarget = rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(state.area) { if (state.area != Area.Launch) launchTarget.value = null }
 
     val items = navItems(state)
-    val showLocked = { scope: String -> viewModel.openSheet(Sheet.Locked(scope)) }
+    val showLocked = { scope: String -> viewModel.shell.openSheet(Sheet.Locked(scope)) }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val landscape = maxWidth > maxHeight
@@ -102,9 +102,9 @@ fun AppShell(state: UiState, viewModel: MainViewModel, volumeKeyPresses: IntStat
             val capsule = capsuleOf(state).takeUnless { imeOpen }
             val capsuleRoom = if (capsule != null) CAPSULE_HEIGHT + CAPSULE_GAP else 0.dp
             val capsuleActions = CapsuleActions(
-                onCommand = { command -> capsule?.let { viewModel.controlMedia(it.player.id, command) } },
-                onOpenAudio = { viewModel.selectArea(Area.Audio) },
-                onHide = viewModel::hideNowPlaying,
+                onCommand = { command -> capsule?.let { viewModel.audio.controlMedia(it.player.id, command) } },
+                onOpenAudio = { viewModel.shell.selectArea(Area.Audio) },
+                onHide = viewModel.audio::hideNowPlaying,
             )
             val content: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
                 Column(modifier) {
@@ -139,7 +139,7 @@ fun AppShell(state: UiState, viewModel: MainViewModel, volumeKeyPresses: IntStat
                         ),
                     )
                 }
-                PillNavBar(items, state.area, viewModel::selectArea, vertical = true, Modifier.align(Alignment.CenterStart).padding(start = navStart))
+                PillNavBar(items, state.area, viewModel.shell::selectArea, vertical = true, Modifier.align(Alignment.CenterStart).padding(start = navStart))
             } else {
                 content(
                     Modifier.fillMaxSize().padding(
@@ -169,7 +169,7 @@ fun AppShell(state: UiState, viewModel: MainViewModel, volumeKeyPresses: IntStat
                 if (!imeOpen) PillNavBar(
                     items,
                     state.area,
-                    viewModel::selectArea,
+                    viewModel.shell::selectArea,
                     vertical = false,
                     Modifier.align(Alignment.BottomCenter).padding(
                         start = safe.calculateStartPadding(direction) + NAV_SIDE,
@@ -183,13 +183,13 @@ fun AppShell(state: UiState, viewModel: MainViewModel, volumeKeyPresses: IntStat
     ShellSheet(
         state,
         ShellSheetActions(
-            onClose = viewModel::closeSheet,
+            onClose = viewModel.shell::closeSheet,
             onShowLocked = showLocked,
-            onRetry = viewModel::retryNow,
-            onForget = viewModel::forget,
+            onRetry = viewModel.connection::retryNow,
+            onForget = viewModel.pairing::forget,
         ),
     )
-    MoreSheet(state, viewModel)
+    MoreSheet(state, viewModel.more, viewModel.windows, viewModel.shell)
 }
 
 /**
@@ -251,10 +251,10 @@ private fun ShellTitle(state: UiState, viewModel: MainViewModel, gutter: Padding
             awake = awakePill(state),
             typing = typingPill(state),
             drivePaused = state.drivePaused,
-            onAwakeClick = { viewModel.openSheet(Sheet.KeepAwakeDuration) },
+            onAwakeClick = { viewModel.shell.openSheet(Sheet.KeepAwakeDuration) },
         ),
         gutter = gutter,
-        onStatusClick = { viewModel.openSheet(Sheet.Computer) },
+        onStatusClick = { viewModel.shell.openSheet(Sheet.Computer) },
         contextPill = { compact ->
             if (area == Area.Desktop) {
                 DrivePill(
@@ -262,9 +262,9 @@ private fun ShellTitle(state: UiState, viewModel: MainViewModel, gutter: Padding
                     availability = state.granted?.availabilityOf(DRIVE_OP),
                     compact = compact,
                     actions = DrivePillActions(
-                        onDriveChange = { on -> viewModel.setDriveMode(if (on) DriveMode.Drive else DriveMode.Browse) },
+                        onDriveChange = { on -> viewModel.navigator.setDriveMode(if (on) DriveMode.Drive else DriveMode.Browse) },
                         onLocked = showLocked,
-                        onReadOnly = { viewModel.openSheet(Sheet.Computer) },
+                        onReadOnly = { viewModel.shell.openSheet(Sheet.Computer) },
                     ),
                 )
             }
@@ -278,7 +278,7 @@ private fun ShellTitle(state: UiState, viewModel: MainViewModel, gutter: Padding
 private fun AreaRoundButton(state: UiState, viewModel: MainViewModel, showLocked: (String) -> Unit, launchTarget: MutableState<Int?>) {
     if (state.area == Area.Keys) {
         // Keys toggles a phone-side mode, Private (UX 9.1): no op of its own.
-        KeysPrivateButton(state, viewModel, showLocked)
+        KeysPrivateButton(state, viewModel.typing, showLocked)
         return
     }
     val op = roundButtonOp(state.area) ?: return
@@ -293,12 +293,11 @@ private fun AreaRoundButton(state: UiState, viewModel: MainViewModel, showLocked
     val onClick: (() -> Unit)? = when (state.area) {
         Area.Desktop -> ({
             launchTarget.value = shownPageTarget(state)
-            viewModel.selectArea(Area.Launch)
+            viewModel.shell.selectArea(Area.Launch)
         })
-        Area.Launch -> viewModel::openComputerLauncher
-        Area.Audio -> sink?.takeIf { state.audio?.live == true }?.let { { viewModel.setMuted(it.id, !it.muted) } }
-        Area.More -> viewModel::lockComputer
-        else -> null
+        Area.Launch -> viewModel.launcher::openComputerLauncher
+        Area.Audio -> sink?.takeIf { state.audio.live }?.let { { viewModel.audio.setMuted(it.id, !it.muted) } }
+        Area.More -> viewModel.more::lockComputer
     }
     RoundButton(icon.outline, stringResource(label), state.granted?.availabilityOf(op), onClick, showLocked)
 }
@@ -313,10 +312,10 @@ private fun AreaContent(
 ) {
     when (state.area) {
         Area.Desktop -> desktop(padding)
-        Area.Audio -> AudioArea(state, viewModel, padding)
-        Area.Launch -> LaunchArea(state, viewModel, padding, launchTarget)
-        Area.More -> MoreArea(state, viewModel, padding)
-        Area.Keys -> KeysArea(state, viewModel, padding)
+        Area.Audio -> AudioArea(state, viewModel.audio, viewModel.shell, padding)
+        Area.Launch -> LaunchArea(state, viewModel.launcher, viewModel.shell, padding, launchTarget)
+        Area.More -> MoreArea(state, viewModel.more, viewModel.navigator, viewModel.audio, viewModel.launcher, viewModel.shell, viewModel.preferences, padding)
+        Area.Keys -> KeysArea(state, viewModel.typing, viewModel.shell, padding)
     }
 }
 

@@ -218,15 +218,77 @@ async fn run_against(command: Command, reply: &[u8]) -> ((u32, Vec<u8>), Result<
     (request, outcome)
 }
 
+/// Answers every request until the client closes. `trees` are consumed in order.
+async fn drive(
+    peer: &mut crate::test_socket::Peer,
+    workspaces: &[u8],
+    trees: &[&[u8]],
+) -> Vec<(u32, Vec<u8>)> {
+    let mut seen = Vec::new();
+    let mut tree_at = 0;
+    while let Ok(request) = peer.try_read_request().await {
+        let code = request.0;
+        let reply: &[u8] = match code {
+            1 => workspaces,
+            4 => {
+                let body = trees.get(tree_at).copied().unwrap_or(b"{}");
+                tree_at += 1;
+                body
+            }
+            0 => br#"[{"success":true}]"#,
+            _ => b"{}",
+        };
+        seen.push(request);
+        peer.send(code, reply).await;
+    }
+    seen
+}
+
+fn run_commands(seen: &[(u32, Vec<u8>)]) -> Vec<String> {
+    seen.iter()
+        .filter(|(code, _)| *code == 0)
+        .map(|(_, payload)| String::from_utf8_lossy(payload).into_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_padded_workspace_name_is_not_commanded() {
+    let socket = TestSocket::bind();
+    let sway = async {
+        let mut peer = socket.accept().await;
+        drive(&mut peer, br#"[{"id":4,"num":8,"name":"08"}]"#, &[]).await
+    };
+    let client = async {
+        let connection = Connection::connect(socket.path()).await.expect("connect");
+        let number = WorkspaceNumber::new(8).expect("8");
+        connection.run(Command::FocusWorkspace(number)).await
+    };
+    let (seen, outcome) = tokio::join!(sway, client);
+
+    assert_eq!(seen[0].0, 1, "the name is read before the command");
+    assert_eq!(run_commands(&seen), Vec::<String>::new());
+    let error = outcome.expect_err("number 8 would create a workspace named 8");
+    assert!(matches!(error, Error::UnsupportedTarget), "{error}");
+}
+
 #[tokio::test]
 async fn run_sends_the_rendered_command_as_type_0() {
+    let socket = TestSocket::bind();
     let number = WorkspaceNumber::new(3).expect("3 is in range");
     let command = Command::FocusWorkspace(number);
-    let (request, outcome) = run_against(command, br#"[{"success":true}]"#).await;
+    let sway = async {
+        let mut peer = socket.accept().await;
+        // No workspace 3, so the canonical decimal creates it.
+        drive(&mut peer, b"[]", &[]).await
+    };
+    let client = async {
+        let connection = Connection::connect(socket.path()).await.expect("connect");
+        connection.run(command).await
+    };
+    let (seen, outcome) = tokio::join!(sway, client);
 
-    assert_eq!(request.0, 0);
-    // The text itself is pinned in `command.rs`, the only file that may spell it.
-    assert_eq!(request.1, command.render().into_bytes());
+    assert_eq!(seen[0].0, 1);
+    assert_eq!(run_commands(&seen), [command.render()]);
     outcome.expect("one success");
 }
 
@@ -255,9 +317,51 @@ async fn run_fails_unless_the_reply_is_exactly_one_success() {
 }
 
 #[tokio::test]
+async fn a_workspace_whose_name_is_not_a_short_digit_run_is_not_commanded() {
+    let socket = TestSocket::bind();
+    let sway = async {
+        let mut peer = socket.accept().await;
+        drive(&mut peer, br#"[{"id":4,"num":8,"name":"0008"}]"#, &[]).await
+    };
+    let client = async {
+        let connection = Connection::connect(socket.path()).await.expect("connect");
+        let number = WorkspaceNumber::new(8).expect("8");
+        connection.run(Command::FocusWorkspace(number)).await
+    };
+    let (seen, outcome) = tokio::join!(sway, client);
+
+    assert_eq!(run_commands(&seen), Vec::<String>::new());
+    let error = outcome.expect_err("number 8 would create a workspace");
+    assert!(matches!(error, Error::UnsupportedTarget), "{error}");
+}
+
+#[tokio::test]
+async fn a_move_refuses_the_same_padded_name_as_focus() {
+    let socket = TestSocket::bind();
+    let sway = async {
+        let mut peer = socket.accept().await;
+        drive(&mut peer, br#"[{"id":4,"num":1,"name":"01:mail"}]"#, &[]).await
+    };
+    let client = async {
+        let connection = Connection::connect(socket.path()).await.expect("connect");
+        let number = WorkspaceNumber::new(1).expect("1");
+        connection
+            .run(Command::MoveToWorkspace { con_id: 9, number })
+            .await
+    };
+    let (seen, outcome) = tokio::join!(sway, client);
+
+    assert_eq!(run_commands(&seen), Vec::<String>::new());
+    let error = outcome.expect_err("number 1 would create a workspace named 1");
+    assert!(matches!(error, Error::UnsupportedTarget), "{error}");
+}
+
+#[tokio::test]
 async fn a_run_reply_of_another_shape_is_an_error() {
     let command = Command::EnableFullscreen { con_id: 9 };
     let (_request, outcome) = run_against(command, br#"{"success":true}"#).await;
     let error = outcome.expect_err("an object, not an array");
     assert!(matches!(error, Error::Json(_)), "{error}");
 }
+
+mod targets;

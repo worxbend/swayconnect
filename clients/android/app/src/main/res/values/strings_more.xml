@@ -88,4 +88,18 @@
     <string name="scratchpad_show">Show</string>
     <string name="scratchpad_show_spoken">Show %1$s on the computer</string>
     <string name="scratchpad_untitled">Untitled window</string>
+
+    <!-- Local phone preferences (UX 10.1, 17.1) -->
+    <string name="more_preferences">Preferences</string>
+    <string name="pref_theme">Appearance</string>
+    <string name="pref_theme_system">System</string>
+    <string name="pref_theme_light">Light</string>
+    <string name="pref_theme_dark">Dark</string>
+    <string name="pref_haptics">Haptics</string>
+    <string name="pref_haptics_full">Full</string>
+    <string name="pref_haptics_subtle">Subtle</string>
+    <string name="pref_haptics_off">Off</string>
+    <string name="pref_reduce_motion">Reduce motion</string>
+    <string name="pref_reduce_motion_hint">Replace spring transitions with instant changes.</string>
+    <string name="more_version">swayconnect %1$s</string>
 </resources>

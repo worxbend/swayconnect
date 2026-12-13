@@ -8,7 +8,7 @@ use super::{
 };
 use crate::code::{ByeCode, ErrorCode, RejectCode};
 use crate::json::{self, InvalidMember, Member};
-use crate::limits::{MAX_NAME_BYTES, MAX_PLATFORM_BYTES};
+use crate::limits::{MAX_FRAME_C2S_BYTES, MAX_FRAME_S2C_BYTES, MAX_NAME_BYTES, MAX_PLATFORM_BYTES};
 use crate::text::{is_display_name, is_info_text};
 
 const CONFIRM_CODE_DIGITS: usize = 6;
@@ -88,8 +88,10 @@ fn welcome(object: &JsonObject) -> Member<Welcome> {
             version: json::string(server, "version")?.to_owned(),
         },
         limits: Limits {
-            max_frame_c2s: json::saturating_u32(limits, "max_frame_c2s")?,
-            max_frame_s2c: json::saturating_u32(limits, "max_frame_s2c")?,
+            // The full int is judged against the section 14 cap. Saturating to `u32::MAX`
+            // would install a multi-gigabyte read limit after `server_proof` succeeds.
+            max_frame_c2s: json::int_in(limits, "max_frame_c2s", 0..=MAX_FRAME_C2S_BYTES)?,
+            max_frame_s2c: json::int_in(limits, "max_frame_s2c", 0..=MAX_FRAME_S2C_BYTES)?,
             idle_timeout_ms: json::int(limits, "idle_timeout_ms")?,
         },
     })

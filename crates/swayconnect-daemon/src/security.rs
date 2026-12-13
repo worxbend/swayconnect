@@ -1,6 +1,5 @@
-//! Seam between the security half and the session code. Signatures frozen by
-//! `docs/IMPLEMENTATION_PLAN.md` section 5: private fields may be added, public names and
-//! meanings stay.
+//! Seam between the security half and the session code. Signatures are frozen:
+//! private fields may be added, public names and meanings stay.
 //!
 //! Slice S0 wrote the stubs. Slice S6a owns the file.
 

@@ -24,7 +24,7 @@ class MapGeometryTest {
         Wire.json.decodeFromString(DesktopSerializer, text).normalized()
     }
 
-    private fun layoutOf(workspaceId: Long): Layout = checkNotNull(fixture.workspaces.single { it.id == workspaceId }.layout)
+    private fun layoutOf(workspaceId: Long): Layout = checkNotNull(fixture.workspaces.single { it.id == workspaceId }.layout.orNull())
 
     private fun planOf(workspaceId: Long, showFloating: Boolean = true, fontScale: Float = 1f) =
         MapGeometry.place(layoutOf(workspaceId), fixture.windows, 328f, 200f, fontScale, showFloating)

@@ -168,7 +168,7 @@ private fun LazyListScope.mapItems(
     actions: PageActions,
     onShowList: () -> Unit,
 ) {
-    val layout = workspace.layout ?: return
+    val layout = workspace.layout.orNull() ?: return
     item(key = "map") {
         // One lambda per names map, so the slab still skips when nothing it draws changed.
         val names = facts.appNames

@@ -142,3 +142,22 @@ fn no_subcommand_means_run() {
     let cli = Cli::try_parse_from(["swayconnectd"]).expect("valid");
     assert!(cli.command.is_none());
 }
+
+/// A device id is base64url, so one in 64 starts with `-`. It stays a value, not a flag.
+#[test]
+fn a_device_id_or_prefix_may_start_with_a_hyphen() {
+    let id = "-WxkDmK3Fg4GHnN7yQuzBA";
+    let revoke = Cli::try_parse_from(["swayconnectd", "revoke", id]).expect("revoke");
+    assert!(matches!(
+        revoke.command,
+        Some(Command::Revoke { ref device_id }) if device_id == id
+    ));
+    let deny = ["swayconnectd", "devices", "deny", "-Wxk", "control"];
+    let Some(Command::Devices {
+        change: Some(DevicesChange::Deny(args)),
+    }) = Cli::try_parse_from(deny).expect("deny").command
+    else {
+        panic!("deny was parsed as another command");
+    };
+    assert_eq!(args.prefix, "-Wxk");
+}

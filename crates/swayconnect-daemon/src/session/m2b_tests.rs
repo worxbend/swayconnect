@@ -4,8 +4,11 @@
 //! backend only; there is no sway, so every focus read fails.
 
 use std::fs;
+use std::sync::atomic::Ordering;
 
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{UnixListener, UnixStream};
 
 use super::harness::{Client, Daemon};
 use super::*;
@@ -366,4 +369,151 @@ async fn a_launcher_opened_by_another_device_shows_in_session_as_held_by_it() {
     .await;
     assert!(rev >= 2);
     assert_eq!(state["launcher"]["holder"], "other_device");
+}
+
+/// A `launcher.open` that passed decide, then sees the panic switch during the focus
+/// read, returns `read_only` and starts nothing.
+#[tokio::test]
+async fn a_launcher_open_during_the_panic_switch_starts_nothing() {
+    let daemon = Daemon::start().await;
+    let device = daemon.paired_device(&ALL_M2B).await;
+    let (client, _) = daemon.ready(&device).await;
+    let mut gate = TreeGate::listen(&daemon.dirs.runtime_dir());
+    gate.until_trees(1).await;
+
+    let request = tokio::spawn(async move {
+        let mut client = client;
+        client.send(&request(1, "launcher.open", json!({}))).await;
+        error_of(&mut client).await
+    });
+    gate.until_trees(2).await;
+    daemon.shared.read_only.store(true, Ordering::SeqCst);
+    gate.release();
+
+    let error = request.await.expect("request task");
+    assert_eq!(error["code"], "read_only");
+    let started = daemon.services_runner.argvs();
+    assert!(
+        started.iter().all(|argv| argv[0] != "/fake/fuzzel"),
+        "{started:?}"
+    );
+}
+
+const GET_TREE: u32 = 4;
+
+/// Holds every `GET_TREE` until [`TreeGate::release`], and counts them. Other sway
+/// requests are answered at once, so the supervisor can reach its tree read.
+struct TreeGate {
+    trees: tokio::sync::watch::Receiver<usize>,
+    release: tokio::sync::watch::Sender<bool>,
+    accept: tokio::task::JoinHandle<()>,
+}
+
+impl TreeGate {
+    fn listen(runtime_dir: &std::path::Path) -> TreeGate {
+        let path = runtime_dir.join(swayconnect_testkit::SWAY_SOCKET_NAME);
+        let listener = UnixListener::bind(&path).expect("bind sway socket");
+        let (trees_tx, trees) = tokio::sync::watch::channel(0);
+        let (release, release_rx) = tokio::sync::watch::channel(false);
+        let accept = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    return;
+                };
+                let trees_tx = trees_tx.clone();
+                let release_rx = release_rx.clone();
+                tokio::spawn(answer_sway(stream, trees_tx, release_rx));
+            }
+        });
+        TreeGate {
+            trees,
+            release,
+            accept,
+        }
+    }
+
+    async fn until_trees(&mut self, count: usize) {
+        timeout(TEST_DEADLINE, self.trees.wait_for(|seen| *seen >= count))
+            .await
+            .expect("a get_tree in time")
+            .expect("gate");
+    }
+
+    fn release(&self) {
+        self.release.send_replace(true);
+    }
+}
+
+impl Drop for TreeGate {
+    fn drop(&mut self) {
+        self.accept.abort();
+    }
+}
+
+async fn answer_sway(
+    stream: UnixStream,
+    trees: tokio::sync::watch::Sender<usize>,
+    mut release: tokio::sync::watch::Receiver<bool>,
+) {
+    let (mut reader, mut writer) = stream.into_split();
+    loop {
+        let Ok((code, _)) = read_ipc(&mut reader).await else {
+            return;
+        };
+        if code == GET_TREE {
+            trees.send_modify(|count| *count += 1);
+            if release.wait_for(|go| *go).await.is_err() {
+                return;
+            }
+        }
+        if write_ipc(&mut writer, code, sway_reply(code))
+            .await
+            .is_err()
+        {
+            return;
+        }
+    }
+}
+
+fn sway_reply(code: u32) -> &'static str {
+    match code {
+        0 => r#"[{"success":true}]"#,
+        1 => "[]",
+        2 => r#"{"success":true}"#,
+        _ => "{}",
+    }
+}
+
+async fn read_ipc(reader: &mut tokio::net::unix::OwnedReadHalf) -> std::io::Result<(u32, Vec<u8>)> {
+    let mut header = [0u8; 14];
+    reader.read_exact(&mut header).await?;
+    if &header[..6] != b"i3-ipc" {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "bad magic",
+        ));
+    }
+    let length = u32::from_ne_bytes(header[6..10].try_into().expect("4 bytes"));
+    let code = u32::from_ne_bytes(header[10..14].try_into().expect("4 bytes"));
+    if length > 1 << 20 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "payload too long",
+        ));
+    }
+    let mut payload = vec![0u8; length as usize];
+    reader.read_exact(&mut payload).await?;
+    Ok((code, payload))
+}
+
+async fn write_ipc(
+    writer: &mut tokio::net::unix::OwnedWriteHalf,
+    code: u32,
+    payload: &str,
+) -> std::io::Result<()> {
+    let mut frame = b"i3-ipc".to_vec();
+    frame.extend_from_slice(&(payload.len() as u32).to_ne_bytes());
+    frame.extend_from_slice(&code.to_ne_bytes());
+    frame.extend_from_slice(payload.as_bytes());
+    writer.write_all(&frame).await
 }

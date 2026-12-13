@@ -1,4 +1,4 @@
-//! The guard of `docs/M2C_PLAN.md` 3 item 5: a sealed session never shares the runtime
+//! The guard of the sealed session: a sealed session never shares the runtime
 //! directory, compositor, sway IPC, session bus or sound server of the live desktop.
 
 use std::collections::HashMap;
@@ -21,13 +21,13 @@ const SESSION_VARIABLES: [&str; 6] = [
 /// Sockets a program finds in its runtime directory when no variable names them.
 const IMPLIED_SOCKETS: [&str; 4] = ["bus", "pulse/native", "pipewire-0", "pipewire-0-manager"];
 
-/// Decision D1 (`docs/M2C_PLAN.md` 6): the one link from the sealed runtime dir into the
+/// Decision D1: the one link from the sealed runtime dir into the
 /// live one, to the user manager's private socket.
 pub(crate) const D1_LINK: &str = "systemd/private";
 
 /// What the live desktop session is, as the environment of the test process says.
 ///
-/// Library code reads no environment (`AGENTS.md` 3.5), so a test builds this with
+/// Library code reads no environment (`docs/DESIGN.md` D14), so a test builds this with
 /// [`from_vars`](Self::from_vars) from the variables of its own process.
 #[derive(Debug, Clone)]
 pub struct LiveEnv {

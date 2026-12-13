@@ -139,7 +139,7 @@ private fun WindowSheetHeader(window: Window, desktop: Desktop, appName: String?
     val workspace = desktop.workspaces.firstOrNull { it.id == window.workspaceId }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape), contentAlignment = Alignment.Center) {
-            AppIcon(appId = window.appId, iconHash = window.icon, size = 28.dp)
+            AppIcon(appId = window.appId, iconHash = window.icon.orNull(), size = 28.dp)
         }
         Column(Modifier.weight(1f)) {
             Text(

@@ -318,7 +318,7 @@ fn the_guard_panics_before_anything_is_bound() {
 
 /// One command per `docs/DESIGN.md` 11.4 variant added in M2a.
 const M2A_COMMANDS: [&str; 9] = [
-    "[con_id=6] move container to workspace number 2",
+    "[con_id=6] move --no-auto-back-and-forth container to workspace number 2",
     "[con_id=6] floating enable",
     "[con_id=6] floating disable",
     "[con_id=6] layout tabbed",

@@ -1,4 +1,4 @@
-//! The sealed test session of `docs/M2C_PLAN.md` 3: a headless sway, a private D-Bus
+//! The sealed test session: a headless sway, a private D-Bus
 //! session bus and a private PipeWire with WirePlumber, all on a private runtime directory.
 //!
 //! Every program starts with a cleared environment that holds only sealed values, and the
@@ -224,7 +224,7 @@ impl RealSession {
         assert!(shown.is_some(), "no window with app_id {app_id} appeared");
     }
 
-    /// Decision D1 (`docs/M2C_PLAN.md` 6), opt-in per test: lets `systemd-run --user` in
+    /// Decision D1, opt-in per test: lets `systemd-run --user` in
     /// this session reach the owner's real user manager and nothing else of the live
     /// session. `<rt>/systemd/private` becomes a symlink to the live manager's private
     /// socket, which `systemd-run --user --scope` uses, and the guard allows exactly that

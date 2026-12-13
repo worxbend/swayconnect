@@ -2,9 +2,6 @@ package com.swayconnect.protocol
 
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -25,7 +22,7 @@ class DesktopExtVectorTest {
         for (case in okCases) {
             val state = stateOf(case.text("payload"))
             val encoded = Wire.json.encodeToJsonElement(DesktopSerializer, Wire.decode(DesktopSerializer, state))
-            assertEquals(case.text("name"), withoutNullOptionals(state), encoded)
+            assertEquals(case.text("name"), state, encoded)
         }
     }
 
@@ -78,7 +75,7 @@ class DesktopExtVectorTest {
     }
 
     private fun depthOf(desktop: Desktop): Int {
-        var tile: Tile? = desktop.workspaces.single().layout?.tiled
+        var tile: Tile? = desktop.workspaces.single().layout.orNull()?.tiled
         var depth = 0
         while (tile is ContainerTile) {
             depth++
@@ -99,21 +96,6 @@ class DesktopExtVectorTest {
                 """"layout":{"size":[100,100],"fullscreen":null,"tiled":$tile,"floating":[]}}],""" +
                 """"windows":[{"id":1,"workspace_id":2,"app_id":null,"title":null,"focused":true,"urgent":false,""" +
                 """"floating":false,"fullscreen":false}],"truncated":false}""",
-        )
-    }
-
-    /**
-     * `Workspace.rect`, `Workspace.layout` and `Window.icon` are optional and "or null". The decoded state
-     * has one value for "absent" and "null", and re-encoding writes absent, so the payload's nulls are dropped.
-     */
-    private fun withoutNullOptionals(state: JsonObject): JsonObject {
-        fun JsonElement.withoutNull(members: Set<String>) =
-            JsonObject(jsonObject.filterNot { (name, value) -> name in members && value == JsonNull })
-        return JsonObject(
-            state + mapOf(
-                "workspaces" to JsonArray(state.getValue("workspaces").jsonArray.map { it.withoutNull(setOf("rect", "layout")) }),
-                "windows" to JsonArray(state.getValue("windows").jsonArray.map { it.withoutNull(setOf("icon")) }),
-            ),
         )
     }
 }

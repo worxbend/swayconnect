@@ -329,7 +329,7 @@ async fn pair_devices_and_revoke_work_against_a_running_daemon() {
     );
 
     let revoked = harness.run(&["revoke", id]);
-    assert!(revoked.status.success());
+    assert!(revoked.status.success(), "{}", stderr(&revoked));
     assert_eq!(stdout(&revoked).trim(), format!("revoked: {id}"));
     assert_eq!(
         stdout(&harness.run(&["devices"])).trim(),

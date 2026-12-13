@@ -150,7 +150,13 @@ private const val MAX_BASIS_POINTS = 10_000L
  */
 fun Desktop.normalized(): Desktop {
     val known = windows.mapTo(HashSet()) { it.id }
-    return copy(workspaces = workspaces.map { it.copy(layout = it.layout?.normalized(known)) })
+    return copy(workspaces = workspaces.map { it.withNormalizedLayout(known) })
+}
+
+/** A missing layout and a JSON `null` layout stay as they were. Only a present layout is rewritten. */
+private fun Workspace.withNormalizedLayout(known: Set<Long>): Workspace {
+    val held = layout as? OrNull.Value ?: return this
+    return copy(layout = OrNull.Value(held.present.normalized(known)))
 }
 
 private fun Layout.normalized(known: Set<Long>): Layout =

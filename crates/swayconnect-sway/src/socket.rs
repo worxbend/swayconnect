@@ -25,7 +25,9 @@ pub struct EnvSnapshot {
 }
 
 /// Resolves the socket path. Called again on every connect attempt.
-/// Pure except for file system reads.
+///
+/// Blocks: a connect to `swaysock` and a directory read. An async caller runs it
+/// on a blocking thread and does not hold a lock across that wait.
 ///
 /// `None` means "no sway found now". A runtime directory that cannot be read counts as
 /// empty: the caller retries anyway and has no use for the reason.

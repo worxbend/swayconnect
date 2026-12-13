@@ -1,4 +1,4 @@
-//! Media against a real session bus (`docs/M2C_PLAN.md` 4, slice R2): a daemon in this
+//! Media against a real session bus: a daemon in this
 //! process runs its real zbus MPRIS backend on the private bus of a `RealSession`, and the
 //! players are the testkit's `mpris-test-player`, started in the session. Each player logs
 //! every method call it gets, so the test sees which player a command reached. No other

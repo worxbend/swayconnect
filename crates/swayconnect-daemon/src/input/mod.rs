@@ -14,11 +14,13 @@ pub mod vkbd;
 #[cfg(test)]
 pub(crate) mod fake;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use swayconnect_protocol::{
-    DeviceId, ErrorBody, ErrorCode, InputRefusal, InputTarget, InputText, InputTextResult, KeyPress,
+    DeviceId, ErrorBody, ErrorCode, InputRefusal, InputTarget, InputText, InputTextResult,
+    KeyPress, Scope,
 };
 use tokio::sync::{Mutex, watch};
 
@@ -67,7 +69,8 @@ pub enum InputError {
     SwayUnavailable,
     #[error("the virtual keyboard is unavailable")]
     BackendUnavailable,
-    /// The panic switch stopped input.
+    /// The panic switch stopped input, or the device was revoked or lost the scope the
+    /// request needs.
     #[error("input was stopped at the desktop")]
     Aborted,
     #[error("the input could not be mapped to keys")]
@@ -164,11 +167,13 @@ impl InputService {
         }
     }
 
-    /// The input of one connection of `device`. Drop it when the connection ends.
-    pub fn connection(&self, device: DeviceId) -> InputConnection {
+    /// The input of one connection of `device`, which may go on only while `grants`
+    /// allow it. Drop it when the connection ends.
+    pub fn connection(&self, device: DeviceId, grants: Grants) -> InputConnection {
         InputConnection {
             id: self.shared.sessions.next_id(),
             device,
+            grants,
             shared: Arc::clone(&self.shared),
         }
     }
@@ -188,17 +193,69 @@ impl InputService {
     }
 }
 
+/// The device's pairing as the owner changes it while a request runs: its revoke signal
+/// and its scopes.
+pub struct Grants {
+    revoked: watch::Receiver<bool>,
+    /// `None` for a pending pairing.
+    scopes: Option<watch::Receiver<BTreeSet<Scope>>>,
+}
+
+impl Grants {
+    pub fn new(
+        revoked: watch::Receiver<bool>,
+        scopes: Option<watch::Receiver<BTreeSet<Scope>>>,
+    ) -> Grants {
+        Grants { revoked, scopes }
+    }
+
+    /// Whether the device is still paired and holds `scope`.
+    fn allow(&self, scope: Scope) -> bool {
+        // A closed channel means revoked too, as in the session loop: the device entry is
+        // gone.
+        let is_revoked = *self.revoked.borrow() || self.revoked.has_changed().is_err();
+        // `None` counts as no scope: a pending pairing holds none.
+        let holds_scope = self
+            .scopes
+            .as_ref()
+            .is_some_and(|scopes| scopes.borrow().contains(&scope));
+        !is_revoked && holds_scope
+    }
+}
+
+/// The panic-switch generation a request started under, from
+/// [`InputConnection::epoch`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Epoch(u64);
+
+/// One request: where its keys go, and what it needs to go on.
+#[derive(Clone, Copy)]
+struct Request {
+    target: InputTarget,
+    epoch: Epoch,
+    /// The scope the operation needs.
+    scope: Scope,
+}
+
 /// Input of one connection. Dropping it ends its session and releases every key.
 pub struct InputConnection {
     id: u64,
     device: DeviceId,
+    grants: Grants,
     shared: Arc<Shared>,
 }
 
 impl InputConnection {
+    /// The current panic-switch generation. Take it before reading `read_only`: a switch
+    /// after that read then still stops the request.
+    pub fn epoch(&self) -> Epoch {
+        Epoch(self.shared.generation.load(Ordering::SeqCst))
+    }
+
     /// `input.text`: the parts of 17.13 rule 1, each checked and delivered in turn.
     pub async fn type_text(
         &self,
+        epoch: Epoch,
         target: InputTarget,
         text: &InputText,
     ) -> Result<InputTextResult, InputError> {
@@ -207,12 +264,22 @@ impl InputConnection {
             chars: part.chars().count() as u64,
             delivery: keymap::text_part(part),
         });
-        let delivered_chars = self.run(target, parts).await?;
+        let request = Request {
+            target,
+            epoch,
+            scope: Scope::InputText,
+        };
+        let delivered_chars = self.run(request, parts).await?;
         Ok(InputTextResult { delivered_chars })
     }
 
     /// `input.key`: one part.
-    pub async fn press_key(&self, target: InputTarget, press: &KeyPress) -> Result<(), InputError> {
+    pub async fn press_key(
+        &self,
+        epoch: Epoch,
+        target: InputTarget,
+        press: &KeyPress,
+    ) -> Result<(), InputError> {
         tracing::debug!(
             key = press.key().as_str(),
             repeat = press.repeat(),
@@ -222,19 +289,23 @@ impl InputConnection {
             chars: 0,
             delivery: keymap::key_press(press),
         };
-        self.run(target, std::iter::once(part)).await.map(drop)
+        let request = Request {
+            target,
+            epoch,
+            scope: Scope::InputKeys,
+        };
+        self.run(request, std::iter::once(part)).await.map(drop)
     }
 
     async fn run(
         &self,
-        target: InputTarget,
+        request: Request,
         parts: impl Iterator<Item = Part>,
     ) -> Result<u64, InputError> {
-        let generation = self.shared.generation.load(Ordering::SeqCst);
         let _turn = self.shared.turn.lock().await;
         // Also on cancellation: a dropped request still releases every key.
         let _release = ReleaseOnDrop(self.shared.sink.as_ref());
-        let outcome = self.deliver_parts(target, parts, generation).await;
+        let outcome = self.deliver_parts(request, parts).await;
         if let Err(error) = outcome {
             tracing::debug!(code = error.code().as_str(), "input stopped");
         }
@@ -243,33 +314,48 @@ impl InputConnection {
 
     async fn deliver_parts(
         &self,
-        target: InputTarget,
+        request: Request,
         parts: impl Iterator<Item = Part>,
-        generation: u64,
     ) -> Result<u64, InputError> {
+        // The request may have waited on the turn behind another device's typing.
+        self.may_go_on(request)?;
         let mut delivered = 0;
         for part in parts {
             self.shared
                 .guard
-                .check(&self.device, target)
+                .check(&self.device, request.target)
                 .await
                 .map_err(|stop| InputError::stopped(stop, delivered))?;
-            // After the awaited check, so a panic during it still stops this part.
-            if self.shared.generation.load(Ordering::SeqCst) != generation {
-                return Err(InputError::Aborted);
-            }
+            // After the awaited check, so a stop during it still stops this part.
+            self.may_go_on(request)?;
             let delivery = part.delivery.map_err(|error| {
                 tracing::error!(%error, "input part has no keys");
                 InputError::Unmappable
             })?;
-            self.arm();
             self.shared.sink.deliver(delivery).await.map_err(|error| {
                 tracing::warn!(%error, "virtual keyboard delivery failed");
                 InputError::BackendUnavailable
             })?;
+            // Keys went out, so their notice shows even when a stop came during the
+            // roundtrip (`docs/DESIGN.md` 5.6); the stop then ends the session.
+            self.arm();
+            if let Err(stop) = self.may_go_on(request) {
+                self.shared.sessions.end(self.id);
+                return Err(stop);
+            }
             delivered += part.chars;
         }
         Ok(delivered)
+    }
+
+    /// `Aborted` once the panic switch ran since the request's epoch, or the device was
+    /// revoked or lost the request's scope. The session sends its `bye` after the answer.
+    fn may_go_on(&self, request: Request) -> Result<(), InputError> {
+        let is_switched = self.shared.generation.load(Ordering::SeqCst) != request.epoch.0;
+        if is_switched || !self.grants.allow(request.scope) {
+            return Err(InputError::Aborted);
+        }
+        Ok(())
     }
 
     /// Arms or refreshes this connection's session; the first arming shows the notice.
@@ -304,8 +390,17 @@ impl Drop for ReleaseOnDrop<'_> {
 }
 
 #[cfg(test)]
+#[path = "launcher_tests.rs"]
+mod launcher_tests;
+#[cfg(test)]
 #[path = "log_tests.rs"]
 mod log_tests;
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod session_tests;
+#[cfg(test)]
+#[path = "stop_tests.rs"]
+mod stop_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -23,9 +23,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.swayconnect.android.R
-import com.swayconnect.android.ui.MainViewModel
 import com.swayconnect.android.ui.common.DashedCard
 import com.swayconnect.android.ui.common.StateLine
+import com.swayconnect.android.ui.shell.ShellNavigator
 import com.swayconnect.android.ui.state.PendingControl
 import com.swayconnect.android.ui.state.Sheet
 import com.swayconnect.android.ui.state.UiState
@@ -40,19 +40,19 @@ import com.swayconnect.protocol.replaceUnsafe
  * server's `audio` and `media` states; only a slider under the finger shows the phone's own value.
  */
 @Composable
-fun AudioArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingValues) {
-    val onLocked = { scope: String -> viewModel.openSheet(Sheet.Locked(scope)) }
+internal fun AudioArea(state: UiState, audio: AudioMediaController, shell: ShellNavigator, contentPadding: PaddingValues) {
+    val onLocked = { scope: String -> shell.openSheet(Sheet.Locked(scope)) }
     var unmuteAsked by remember { mutableStateOf<Long?>(null) }
     var confirmAnswer by remember { mutableStateOf(false) }
     val actions = DeviceActions(
         onSetDefault = { id ->
             confirmAnswer = true
-            viewModel.setDefaultDevice(id)
+            audio.setDefaultDevice(id)
         },
-        onSetMuted = viewModel::setMuted,
+        onSetMuted = audio::setMuted,
         onConfirmUnmute = { id -> unmuteAsked = id },
-        onDrag = viewModel::dragVolume,
-        onFinish = viewModel::finishVolume,
+        onDrag = audio::dragVolume,
+        onFinish = audio::finishVolume,
         onLocked = onLocked,
     )
     val devices = devicesPart(state)
@@ -63,12 +63,12 @@ fun AudioArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingV
     ) {
         // Above the cards, as in Launch: a refusal stays in view however many devices follow.
         for (line in stateLines(state, devices, media)) StateLine(line, announce = line == state.notice)
-        MediaSection(media, onLocked, viewModel::controlMedia)
+        MediaSection(media, onLocked, audio::controlMedia)
         DevicesSection(devices, actions, onLocked)
     }
     UnmuteDialog(devices, unmuteAsked, onDismiss = { unmuteAsked = null }) { id ->
         unmuteAsked = null
-        viewModel.setMuted(id, false)
+        audio.setMuted(id, false)
     }
     AudioHaptics(state, confirmAnswer) { confirmAnswer = false }
 }

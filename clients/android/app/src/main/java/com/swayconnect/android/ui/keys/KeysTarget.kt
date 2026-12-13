@@ -77,7 +77,7 @@ private fun TargetHeadline(target: InputTarget?, desktop: Desktop?) {
             if (window == null) {
                 Text(stringResource(R.string.keys_target_gone), style = MaterialTheme.typography.bodyLarge)
             } else {
-                val workspace = desktop?.workspaces?.firstOrNull { it.id == window.workspaceId }?.let { it.number?.toString() ?: it.name }
+                val workspace = desktop.workspaces.firstOrNull { it.id == window.workspaceId }?.let { it.number?.toString() ?: it.name }
                 Headline(icon = null, window = window, title = window.title ?: windowName(window), workspace = workspace)
                 if (isKnownTerminal(window.appId)) StatePill(stringResource(R.string.keys_terminal), PillTone.Coral, icon = SwayIcons.Terminal.outline)
             }
@@ -93,7 +93,7 @@ private fun Headline(icon: ImageVector?, window: Window?, title: String, workspa
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape), contentAlignment = Alignment.Center) {
-            if (window != null) AppIcon(appId = window.appId, iconHash = window.icon, size = 28.dp) else if (icon != null) Icon(icon, contentDescription = null)
+            if (window != null) AppIcon(appId = window.appId, iconHash = window.icon.orNull(), size = 28.dp) else if (icon != null) Icon(icon, contentDescription = null)
         }
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (workspace != null) {

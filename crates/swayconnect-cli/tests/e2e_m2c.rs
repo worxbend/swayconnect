@@ -1,4 +1,4 @@
-//! The M2c subcommands of `swayconnect` (`docs/M2C_PLAN.md` slice G-CLI) against a
+//! The M2c subcommands of `swayconnect` against a
 //! `swayconnectd` child process, the fake sway, and `fake-proc` for `pactl`, `fuzzel` and
 //! the other programs.
 //!

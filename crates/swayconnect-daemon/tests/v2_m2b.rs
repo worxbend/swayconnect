@@ -1,4 +1,4 @@
-//! Milestone M2b of `docs/V2_PLAN.md` against a running daemon: audio, media, apps and the
+//! Milestone M2b against a running daemon: audio, media, apps and the
 //! remote keyboard (`docs/PROTOCOL.md` 17.9 to 17.13), the scope checks of 17.2 and 17.16
 //! (8a, 8b, 8c), the rate classes (17.14), read-only mode and the default pairing.
 //! Every program the daemon may start is the testkit's `fake-proc` (see `v2_m2b/rig.rs`).

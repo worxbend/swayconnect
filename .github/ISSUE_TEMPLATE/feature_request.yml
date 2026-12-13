@@ -1,0 +1,24 @@
+name: Feature request
+description: Propose a new capability, scope, or UX improvement
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What desktop workflow or remote-control task are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the CLI, Android UI, or protocol behavior you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security & scope considerations
+      description: Does this require a new scope, privilege boundary, or external program?

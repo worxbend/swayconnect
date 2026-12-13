@@ -129,6 +129,45 @@ fn a_protocol_number_over_u32_is_a_valid_int_outside_every_range() {
 }
 
 #[test]
+fn welcome_frame_limit_above_the_version_cap_fails_decode() {
+    let over_u32 = 5_000_000_000_u64;
+    let limits = |max_frame_c2s: u64, max_frame_s2c: u64| {
+        json!({
+            "max_frame_c2s": max_frame_c2s,
+            "max_frame_s2c": max_frame_s2c,
+            "idle_timeout_ms": 90_000
+        })
+    };
+    let decode_limits = |max_frame_c2s: u64, max_frame_s2c: u64| {
+        decode(with(
+            welcome(),
+            "limits",
+            limits(max_frame_c2s, max_frame_s2c),
+        ))
+    };
+    assert_eq!(decode_limits(16_384, over_u32), invalid("max_frame_s2c"));
+    assert_eq!(decode_limits(over_u32, 1_048_576), invalid("max_frame_c2s"));
+    assert_eq!(
+        decode_limits(16_384, u64::from(u32::MAX)),
+        invalid("max_frame_s2c")
+    );
+    assert_eq!(decode_limits(16_384, 1_048_577), invalid("max_frame_s2c"));
+    assert_eq!(decode_limits(16_385, 1_048_576), invalid("max_frame_c2s"));
+
+    let Ok(Message::Welcome(welcome)) = decode_limits(16_384, 1_048_576) else {
+        panic!("the version maximum must decode");
+    };
+    assert_eq!(welcome.limits.max_frame_c2s, 16_384);
+    assert_eq!(welcome.limits.max_frame_s2c, 1_048_576);
+
+    let Ok(Message::Welcome(smaller)) = decode_limits(4_096, 65_536) else {
+        panic!("a limit under the version cap must decode");
+    };
+    assert_eq!(smaller.limits.max_frame_c2s, 4_096);
+    assert_eq!(smaller.limits.max_frame_s2c, 65_536);
+}
+
+#[test]
 fn bytes32_members_are_checked() {
     for member in ["nonce", "proof"] {
         for bad in [json!("AAAA"), json!(5), json!(format!("{NONCE}="))] {

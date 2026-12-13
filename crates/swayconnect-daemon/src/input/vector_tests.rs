@@ -80,15 +80,16 @@ async fn replay(name: &str, vector: &Value, args: Args) {
     let scene = rig.scene.clone();
     rig.keyboard
         .after_delivery(move |delivered| apply(&scene, &guard, delivered));
-    let input = rig.service.connection(this_device());
+    let input = rig.connection(this_device());
     let outcome = match args {
         Args::InputText { target, text } => input
-            .type_text(target, &text)
+            .type_text(input.epoch(), target, &text)
             .await
             .map(|result| Value::Object(result.encode())),
-        Args::InputKey { target, press } => {
-            input.press_key(target, &press).await.map(|()| json!({}))
-        }
+        Args::InputKey { target, press } => input
+            .press_key(input.epoch(), target, &press)
+            .await
+            .map(|()| json!({})),
         other => panic!("{name}: not an input op: {other:?}"),
     };
     let expect = &vector["expect"];

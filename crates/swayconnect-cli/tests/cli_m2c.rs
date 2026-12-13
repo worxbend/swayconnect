@@ -1,4 +1,4 @@
-//! The M2c subcommands of `swayconnect` (`docs/M2C_PLAN.md` slice G-CLI), run in this
+//! The M2c subcommands of `swayconnect`, run in this
 //! process against the scripted server of the client tests: the list commands of topics
 //! `audio`, `media` and `apps`, `audio default`, `media next` and `previous`,
 //! `launcher open`, and the `--launcher` target of `type` and `key`.

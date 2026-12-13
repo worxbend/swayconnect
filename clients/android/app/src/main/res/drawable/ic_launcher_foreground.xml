@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left focused tiled pane (signature lime accent) -->
+    <path
+        android:fillColor="#E4E46C"
+        android:pathData="M31,28 L51,28 Q55,28 55,32 L55,76 Q55,80 51,80 L31,80 Q27,80 27,76 L27,32 Q27,28 31,28 Z" />
+    <!-- Subtle title bar mark inside the focused pane -->
+    <path
+        android:fillColor="#14141C"
+        android:pathData="M33,35 L49,35 Q50.5,35 50.5,36.5 Q50.5,38 49,38 L33,38 Q31.5,38 31.5,36.5 Q31.5,35 33,35 Z" />
+    <!-- Top-right tiled pane (warm light card) -->
+    <path
+        android:fillColor="#EDEAE4"
+        android:pathData="M63,28 L77,28 Q81,28 81,32 L81,49 Q81,53 77,53 L63,53 Q59,53 59,49 L59,32 Q59,28 63,28 Z" />
+    <!-- Bottom-right tiled pane (elevated dark card) -->
+    <path
+        android:fillColor="#2E2E3A"
+        android:pathData="M63,57 L77,57 Q81,57 81,61 L81,76 Q81,80 77,80 L63,80 Q59,80 59,76 L59,61 Q59,57 63,57 Z" />
+    <!-- Live connection indicator dot -->
+    <path
+        android:fillColor="#8DBF7A"
+        android:pathData="M70,64.5 A4,4 0 1,1 70,72.5 A4,4 0 1,1 70,64.5 Z" />
+</vector>

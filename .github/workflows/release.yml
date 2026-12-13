@@ -1,7 +1,11 @@
 name: Release
 
-# Pushing a tag v<major>.<minor>.<patch> builds a signed release APK and publishes it as a
-# GitHub release. The signing key lives only in repository secrets (see README "Releases").
+# Pushing a tag v<major>.<minor>.<patch> verifies and builds:
+#   1. Linux x86_64 release archive (.tar.gz with swayconnectd, swayconnect, install.sh, systemd unit, example config)
+#   2. Debian/Ubuntu amd64 package (.deb with /usr/bin/swayconnectd, /usr/bin/swayconnect, systemd user unit)
+#   3. Release-signed Android APK (.apk) + Obtainium app-distribution manifest
+#   4. Unified SHA256SUMS.txt + per-asset .sha256 checksums
+# and publishes all assets atomically as a GitHub Release.
 
 on:
   push:
@@ -15,12 +19,100 @@ permissions:
   contents: read
 
 jobs:
-  apk:
-    name: Signed APK
+  linux:
+    name: Linux x86_64 binaries & .deb
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
-      contents: write # create the release and upload the APK
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Verify Rust gate
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo doc --workspace --no-deps --locked
+          cargo test --workspace --locked
+
+      - name: Check dependencies with cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check
+          arguments: ""
+
+      - name: Build release binaries, tarball, and .deb
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          cargo build --release --locked -p swayconnect-daemon -p swayconnect-cli
+          strip target/release/swayconnectd target/release/swayconnect
+
+          # 1. Portable Linux x86_64 tarball
+          STAGE="$RUNNER_TEMP/swayconnect-${TAG}-x86_64-unknown-linux-gnu"
+          mkdir -p "$STAGE"
+          install -m 0755 target/release/swayconnectd "$STAGE/swayconnectd"
+          install -m 0755 target/release/swayconnect "$STAGE/swayconnect"
+          install -m 0755 packaging/install.sh "$STAGE/install.sh"
+          install -m 0644 config.example.toml "$STAGE/config.example.toml"
+          install -m 0644 packaging/systemd/swayconnectd.service "$STAGE/swayconnectd.service"
+          install -m 0644 README.md "$STAGE/README.md"
+          install -m 0644 LICENSE "$STAGE/LICENSE"
+          ARCHIVE="swayconnect-${TAG}-x86_64-unknown-linux-gnu.tar.gz"
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/$ARCHIVE" "$(basename "$STAGE")"
+          (cd "$RUNNER_TEMP" && sha256sum "$ARCHIVE" > "$ARCHIVE.sha256")
+
+          # 2. Debian/Ubuntu amd64 package
+          DEB_ROOT="$RUNNER_TEMP/deb-pkg"
+          mkdir -p "$DEB_ROOT/DEBIAN" \
+                   "$DEB_ROOT/usr/bin" \
+                   "$DEB_ROOT/usr/lib/systemd/user" \
+                   "$DEB_ROOT/usr/share/doc/swayconnect"
+          install -m 0755 target/release/swayconnectd "$DEB_ROOT/usr/bin/swayconnectd"
+          install -m 0755 target/release/swayconnect "$DEB_ROOT/usr/bin/swayconnect"
+          sed 's|ExecStart=%h/.cargo/bin/swayconnectd run|ExecStart=/usr/bin/swayconnectd run|' \
+            packaging/systemd/swayconnectd.service > "$DEB_ROOT/usr/lib/systemd/user/swayconnectd.service"
+          chmod 0644 "$DEB_ROOT/usr/lib/systemd/user/swayconnectd.service"
+          install -m 0644 config.example.toml "$DEB_ROOT/usr/share/doc/swayconnect/config.example.toml"
+          install -m 0644 LICENSE "$DEB_ROOT/usr/share/doc/swayconnect/copyright"
+          cat > "$DEB_ROOT/DEBIAN/control" <<EOF
+          Package: swayconnect
+          Version: ${VERSION}
+          Section: x11
+          Priority: optional
+          Architecture: amd64
+          Maintainer: worxbend <https://github.com/worxbend/swayconnect>
+          Homepage: https://worxbend.github.io/swayconnect/
+          Description: Secure remote control daemon and CLI for the sway Wayland desktop
+           Streams live sway workspaces, layout maps, app icons, PipeWire audio, and
+           MPRIS media state over pinned TLS 1.3 and executes typed desktop actions.
+          EOF
+          DEB="swayconnect_${VERSION}_amd64.deb"
+          dpkg-deb --build --root-owner-group "$DEB_ROOT" "$RUNNER_TEMP/$DEB"
+          (cd "$RUNNER_TEMP" && sha256sum "$DEB" > "$DEB.sha256")
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: |
+            ${{ runner.temp }}/swayconnect-${{ github.ref_name }}-x86_64-unknown-linux-gnu.tar.gz
+            ${{ runner.temp }}/swayconnect-${{ github.ref_name }}-x86_64-unknown-linux-gnu.tar.gz.sha256
+            ${{ runner.temp }}/swayconnect_*_amd64.deb
+            ${{ runner.temp }}/swayconnect_*_amd64.deb.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  apk:
+    name: Signed Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: clients/android
@@ -51,7 +143,7 @@ jobs:
           test -n "$KEYSTORE_B64" || { echo "secret SWAYCONNECT_KEYSTORE_B64 is missing"; exit 1; }
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Test and build the signed APK
+      - name: Test, lint, and build the signed APK
         env:
           SWAYCONNECT_KEYSTORE: ${{ runner.temp }}/release.jks
           SWAYCONNECT_KEYSTORE_PASSWORD: ${{ secrets.SWAYCONNECT_KEYSTORE_PASSWORD }}
@@ -61,7 +153,7 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :protocol:test :app:testDebugUnitTest :app:assembleRelease \
+          ./gradlew :protocol:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease \
             -PversionName="${TAG#v}" -PversionCode="$RUN_NUMBER"
           rm -f "$SWAYCONNECT_KEYSTORE"
           APK="swayconnect-${TAG}.apk"
@@ -69,11 +161,64 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$RUNNER_TEMP/$APK" | head -3
           (cd "$RUNNER_TEMP" && sha256sum "$APK" > "$APK.sha256")
 
+      - name: Upload APK release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-apk
+          path: |
+            ${{ runner.temp }}/swayconnect-${{ github.ref_name }}.apk
+            ${{ runner.temp }}/swayconnect-${{ github.ref_name }}.apk.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: [linux, apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download release assets
+        uses: actions/download-artifact@v7
+        with:
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+
+      - name: Prepare checksums manifest, Obtainium config, and release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          cp packaging/obtainium.json "$RUNNER_TEMP/assets/obtainium.json"
+          (
+            cd "$RUNNER_TEMP/assets"
+            sha256sum swayconnect-*.tar.gz swayconnect_*.deb swayconnect-*.apk > SHA256SUMS.txt
+          )
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --title "swayconnect $TAG" --generate-notes \
-            "$RUNNER_TEMP/swayconnect-${TAG}.apk" "$RUNNER_TEMP/swayconnect-${TAG}.apk.sha256"
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            gh release create "$TAG" \
+              --title "swayconnect $TAG" \
+              --notes-file "$RUNNER_TEMP/notes.md" \
+              "$RUNNER_TEMP"/assets/*
+          else
+            gh release create "$TAG" \
+              --title "swayconnect $TAG" \
+              --generate-notes \
+              "$RUNNER_TEMP"/assets/*
+          fi

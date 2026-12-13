@@ -2,7 +2,7 @@
 //! only, one JSON object per line. Written by slice D-SEC. No rotation (11.13).
 //!
 //! A [`Record`] holds ids, numbers, lengths and closed enums only. No member can carry a title,
-//! typed text or a secret, so no caller can put one into the log (`AGENTS.md` 5 rule 6).
+//! typed text or a secret, so no caller can put one into the log.
 
 use std::collections::BTreeSet;
 use std::fs::File;

@@ -27,11 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.swayconnect.android.R
-import com.swayconnect.android.ui.MainViewModel
 import com.swayconnect.android.ui.common.DashedCard
 import com.swayconnect.android.ui.common.StateLine
 import com.swayconnect.android.ui.desktop.forDisplay
 import com.swayconnect.android.ui.shell.RoundButton
+import com.swayconnect.android.ui.shell.ShellNavigator
 import com.swayconnect.android.ui.state.KeysRefusal
 import com.swayconnect.android.ui.state.KeysView
 import com.swayconnect.android.ui.state.Sheet
@@ -50,7 +50,7 @@ import com.swayconnect.protocol.OpAvailability
  * `FLAG_SECURE` stays on while it is shown, in every mode.
  */
 @Composable
-fun KeysArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingValues) {
+internal fun KeysArea(state: UiState, typing: TypingController, shell: ShellNavigator, contentPadding: PaddingValues) {
     SecureWindow()
     val keys = state.keys ?: return
     val plain = rememberTextFieldState()
@@ -75,38 +75,38 @@ fun KeysArea(state: UiState, viewModel: MainViewModel, contentPadding: PaddingVa
             when {
                 access == null -> Line(stringResource(R.string.keys_waiting))
                 !offered -> Line(stringResource(R.string.keys_none))
-                else -> KeysBody(state, viewModel, desktop, access, if (keys.privateMode) secret else plain)
+                else -> KeysBody(state, typing, shell, desktop, access, if (keys.privateMode) secret else plain)
             }
         }
-        if (offered && access != null) KeyChips(state, viewModel, access)
+        if (offered) KeyChips(state, typing, shell, access)
     }
 }
 
 /** The round button of the title row (UX 9.1): Private mode on or off. */
 @Composable
-fun KeysPrivateButton(state: UiState, viewModel: MainViewModel, onLocked: (String) -> Unit) {
+internal fun KeysPrivateButton(state: UiState, typing: TypingController, onLocked: (String) -> Unit) {
     val on = state.keys?.privateMode == true
     RoundButton(
         icon = if (on) SwayIcons.Lock.filled else SwayIcons.LockOpen.outline,
         label = stringResource(if (on) R.string.keys_private_on else R.string.keys_private_off),
         availability = state.granted?.availabilityOf(Op.INPUT_TEXT),
-        onClick = { viewModel.setPrivateMode(!on) },
+        onClick = { typing.setPrivateMode(!on) },
         onLocked = onLocked,
     )
 }
 
 @Composable
-private fun KeysBody(state: UiState, viewModel: MainViewModel, desktop: Desktop?, access: KeysAccess, field: TextFieldState) {
+private fun KeysBody(state: UiState, typing: TypingController, shell: ShellNavigator, desktop: Desktop?, access: KeysAccess, field: TextFieldState) {
     val keys = state.keys ?: return
     val terminal = targetIsTerminal(state)
     val canFocus = state.granted?.availabilityOf(Op.WINDOW_FOCUS) == OpAvailability.Available
-    TargetCard(state, desktop, canFocus, FocusMovedActions(viewModel::typeThere, viewModel::focusKeysTarget))
-    TargetPicker(state, desktop, viewModel::selectKeysTarget)
-    RefusalCard(state, viewModel::dismissKeysRefusal)
+    TargetCard(state, desktop, canFocus, FocusMovedActions(typing::typeThere, typing::focusKeysTarget))
+    TargetPicker(state, desktop, typing::selectKeysTarget)
+    RefusalCard(state, typing::dismissKeysRefusal)
     if (keys.refusal == null) SentLine(keys.typed)
     state.notice?.let { StateLine(it, announce = true) }
     if (state.granted?.readOnly == true) Line(stringResource(R.string.keys_read_only))
-    val showLocked = { scope: String -> viewModel.openSheet(Sheet.Locked(scope)) }
+    val showLocked = { scope: String -> shell.openSheet(Sheet.Locked(scope)) }
     when (val text = access.text) {
         is OpAvailability.Locked -> DashedCard(stringResource(R.string.keys_text_locked), icon = SwayIcons.Lock.outline, onClick = { showLocked(text.scope) })
         OpAvailability.Unsupported -> Unit
@@ -119,33 +119,33 @@ private fun KeysBody(state: UiState, viewModel: MainViewModel, desktop: Desktop?
                 privateMode = keys.privateMode,
                 readOnly = text == OpAvailability.ReadOnly,
             )
-            Composer(field, look) { thenReturn -> send(viewModel, field, thenReturn) }
+            Composer(field, look) { thenReturn -> send(typing, field, thenReturn) }
         }
     }
 }
 
 /** The special keys and the shortcuts (UX 9.1), or their Locked card. */
 @Composable
-private fun KeyChips(state: UiState, viewModel: MainViewModel, access: KeysAccess) {
+private fun KeyChips(state: UiState, typing: TypingController, shell: ShellNavigator, access: KeysAccess) {
     val keys = state.keys ?: return
     when (val press = access.keys) {
         is OpAvailability.Locked ->
-            DashedCard(stringResource(R.string.keys_keys_locked), icon = SwayIcons.Lock.outline, onClick = { viewModel.openSheet(Sheet.Locked(press.scope)) })
+            DashedCard(stringResource(R.string.keys_keys_locked), icon = SwayIcons.Lock.outline, onClick = { shell.openSheet(Sheet.Locked(press.scope)) })
         OpAvailability.Unsupported -> Unit
         else -> {
             val enabled = canSend(state, Op.INPUT_KEY)
-            val onPress = { keyPress: KeyPress -> viewModel.pressKey(keyPress.key, keyPress.modifiers) }
-            SpecialKeysRow(keys.sticky, enabled, onPress, viewModel::toggleModifier)
+            val onPress = { keyPress: KeyPress -> typing.pressKey(keyPress.key, keyPress.modifiers) }
+            SpecialKeysRow(keys.sticky, enabled, onPress, typing::toggleModifier)
             ShortcutsRow(targetIsTerminal(state), enabled, onPress)
         }
     }
 }
 
 /** Send cuts the text with [TextSplit]; "Send + ⏎" on an empty field presses Enter alone. */
-private fun send(viewModel: MainViewModel, field: TextFieldState, thenReturn: Boolean) {
+private fun send(typing: TypingController, field: TextFieldState, thenReturn: Boolean) {
     when (val split = TextSplit.split(field.text.toString())) {
-        is TextSplit.Result.Parts -> viewModel.sendText(split.parts, thenReturn)
-        TextSplit.Result.Empty -> if (thenReturn) viewModel.pressKey(InputKey.RETURN)
+        is TextSplit.Result.Parts -> typing.sendText(split.parts, thenReturn)
+        TextSplit.Result.Empty -> if (thenReturn) typing.pressKey(InputKey.RETURN)
         TextSplit.Result.Unsendable -> Unit
     }
 }

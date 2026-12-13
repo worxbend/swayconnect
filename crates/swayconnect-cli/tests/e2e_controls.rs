@@ -1,4 +1,4 @@
-//! The M2a subcommands of `swayconnect` (`docs/V2_PLAN.md` slice CLI.2a) against a
+//! The M2a subcommands of `swayconnect` against a
 //! `swayconnectd` child process, the fake sway, and `fake-proc` for the lock command,
 //! `systemd-inhibit`, `sleep` and `notify-send`.
 
@@ -43,8 +43,8 @@ async fn move_float_and_close_send_their_sway_commands() {
     );
     assert_eq!(harness.client_output(&["close", "7", "--yes"]), "ok\n");
     let sent = [
-        "[con_id=6] move container to workspace number 3",
-        "[con_id=6] move container to workspace number 2",
+        "[con_id=6] move --no-auto-back-and-forth container to workspace number 3",
+        "[con_id=6] move --no-auto-back-and-forth container to workspace number 2",
         "[con_id=6] floating enable",
         "[con_id=6] floating disable",
         "[con_id=7] kill",

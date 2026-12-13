@@ -1,4 +1,4 @@
-//! The M2b subcommands of `swayconnect` (`docs/V2_PLAN.md` slice CLI.2b), run in this
+//! The M2b subcommands of `swayconnect`, run in this
 //! process against the scripted server of the client tests: the requests they send, the
 //! states they read for a default target, what they print, and how `type` reads stdin.
 

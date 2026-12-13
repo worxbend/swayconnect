@@ -35,10 +35,10 @@ data class Workspace(
     val focused: Boolean,
     val visible: Boolean,
     val urgent: Boolean,
-    /** `null` when unknown or absent. */
-    val rect: Rect? = null,
-    /** `null` when the server dropped it or is older. */
-    val layout: Layout? = null,
+    /** Optional `Rect or null` (17.4.1). [OrNull.Absent] on an older server, [OrNull.Null] when unknown. */
+    val rect: OrNull<Rect> = OrNull.Absent,
+    /** Optional `Layout or null` (17.4.1). [OrNull.Null] when dropped or the area is not measurable. */
+    val layout: OrNull<Layout> = OrNull.Absent,
 )
 
 @Serializable
@@ -51,8 +51,8 @@ data class Window(
     val urgent: Boolean,
     val floating: Boolean,
     val fullscreen: Boolean,
-    /** Icon hash for [Session.iconGet]; `null` when the server has none. */
-    val icon: String? = null,
+    /** Icon hash for [Session.iconGet]. Optional `string or null` (17.4.1): [OrNull.Null] when the server has none. */
+    val icon: OrNull<String> = OrNull.Absent,
 )
 
 /** Deepest layout a server sends (docs/PROTOCOL.md 17.17). Deeper input is refused before the recursive decoder sees it. */

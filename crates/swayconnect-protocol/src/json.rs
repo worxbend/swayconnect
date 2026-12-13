@@ -96,8 +96,11 @@ pub(crate) fn int_array<const N: usize>(
     <[u64; N]>::try_from(numbers).map_err(|_| InvalidMember(name))
 }
 
-/// An `int` held as `u32`. A larger value is a valid `int`, so it is not refused here; it
-/// becomes `u32::MAX`, which no version range and no real limit reaches.
+/// A version `int` held as `u32`. A larger value is a valid `int` (spec 2.2), so it is not
+/// refused here; it becomes `u32::MAX`, which no negotiated version equals.
+///
+/// Not for a size. A welcome frame limit above its section 14 cap must fail decode: `u32::MAX`
+/// is a multi-gigabyte read budget.
 pub(crate) fn saturating_u32(object: &JsonObject, name: &'static str) -> Member<u32> {
     int(object, name).map(|number| u32::try_from(number).unwrap_or(u32::MAX))
 }

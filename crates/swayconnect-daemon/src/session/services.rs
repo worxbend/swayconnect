@@ -20,7 +20,7 @@ use crate::audio::Capture;
 use crate::audio::pactl::Direction;
 use crate::audit::Record;
 use crate::dispatch;
-use crate::input::InputError;
+use crate::input::{Epoch, InputError};
 use crate::sway_handle::Action;
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
@@ -114,15 +114,21 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
     /// the launcher must find focused (17.13 rule 2).
     pub(super) async fn open_launcher(&self, id: u64) -> Res {
         let outcome = match self.services.focus.focused_window().await {
-            Ok(focused) => self
-                .services
-                .launcher
-                .open(&self.device_id, focused)
-                .map(|result| result.encode())
-                .map_err(|error| {
-                    tracing::warn!(%error, "launcher.open failed");
-                    dispatch::launcher_refusal(&error)
-                }),
+            Ok(focused) => {
+                // The focus read awaited sway; the panic switch may have fired since decide.
+                if self.read_only.load(Ordering::SeqCst) {
+                    Err(dispatch::read_only_refusal())
+                } else {
+                    self.services
+                        .launcher
+                        .open(&self.device_id, focused)
+                        .map(|result| result.encode())
+                        .map_err(|error| {
+                            tracing::warn!(%error, "launcher.open failed");
+                            dispatch::launcher_refusal(&error)
+                        })
+                }
+            }
             Err(error) => {
                 tracing::debug!(%error, "no focus read for launcher.open");
                 Err(dispatch::sway_unavailable())
@@ -134,11 +140,17 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
     }
 
     /// `input.text`, with its audit line.
-    pub(super) async fn type_text(&self, id: u64, target: InputTarget, text: &InputText) -> Res {
+    pub(super) async fn type_text(
+        &self,
+        id: u64,
+        epoch: Epoch,
+        target: InputTarget,
+        text: &InputText,
+    ) -> Res {
         let outcome = match self.check_input_target(target) {
             Ok(()) => self
                 .input
-                .type_text(target, text)
+                .type_text(epoch, target, text)
                 .await
                 .map(|result| result.encode())
                 .map_err(InputError::error_body),
@@ -154,11 +166,17 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
     }
 
     /// `input.key`, with its audit line.
-    pub(super) async fn press_key(&self, id: u64, target: InputTarget, press: &KeyPress) -> Res {
+    pub(super) async fn press_key(
+        &self,
+        id: u64,
+        epoch: Epoch,
+        target: InputTarget,
+        press: &KeyPress,
+    ) -> Res {
         let outcome = match self.check_input_target(target) {
             Ok(()) => self
                 .input
-                .press_key(target, press)
+                .press_key(epoch, target, press)
                 .await
                 .map(|()| JsonObject::new())
                 .map_err(InputError::error_body),

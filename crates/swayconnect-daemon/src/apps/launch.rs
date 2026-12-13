@@ -162,6 +162,11 @@ impl Launcher {
         self.view.subscribe()
     }
 
+    /// Refuses every later `open` at once. [`Self::close`] still kills a running child.
+    pub fn mark_closed(&self) {
+        self.lock_stop().closed = true;
+    }
+
     /// Kills a running launcher, waits until it ended, and refuses every later `open`
     /// (panic switch, `DESIGN.md` 11.8: until the daemon restarts).
     pub async fn close(&self) {
