@@ -1,7 +1,7 @@
 # Subset of the scenedeck-android catalog (docs/DESIGN.md 8.1). Nothing is bumped here.
 [versions]
 agp = "9.4.1"
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 compose-bom = "2026.09.00"
 lifecycle = "2.11.0"
 activity-compose = "1.13.0"
